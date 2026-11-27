@@ -59,7 +59,7 @@ inline void read_indoor(String &temp, String &hum) {
 
 // ---------- Home pieces (each draws its own area) ----------
 inline void home_clock(const String &date, const String &clock) {
-  display.fillRect(40, 104, 400, 176, PAPER);
+  display.fillRect(0, 104, W, 176, PAPER);  // full width: 10:00–12:59 reach x 34–446
   ui_text(F_R30, date, W / 2, 104, 40, AL_CENTER);
   const int sp = clock.indexOf(' ');  // "9:41 AM": big digits, Bold AM / PM beside them, the pair centred (Figma 01)
   if (sp < 0) { ui_text(F_X120, clock, W / 2, 144, 126, AL_CENTER); return; }  // "--:--" before the clock is set
@@ -139,7 +139,7 @@ inline void home_tick() {
   if (clock != g_shown.clock || date != g_shown.date) {
     g_shown.clock = clock; g_shown.date = date;
     home_clock(date, clock);
-    part(40, 104, 400, 176);
+    part(0, 104, W, 176);
     const int n = today_count();  // a task's day can arrive at midnight
     if (n != g_shown.today) { home_today(g_shown.today = n); part(40, 561, 400, 72); }
   }
