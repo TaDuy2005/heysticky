@@ -198,11 +198,11 @@ inline const char PAGE[] PROGMEM = R"HTML(<!doctype html><html><head><meta chars
 @font-face{font-family:JBM;src:url(/font/r.woff) format("woff");font-weight:400}@font-face{font-family:JBM;src:url(/font/b.woff) format("woff");font-weight:600 800}
 *{box-sizing:border-box}body{margin:0;background:#fff;color:#000;font:16px/1.25 JBM,ui-monospace,monospace}
 main{min-height:100vh}
-header{background:#000;color:#fff;height:90px;padding:0 max(20px,calc(50% - 320px));display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{background:#000;color:#fff;height:90px;padding:0 max(20px,calc(50% - 275px));display:flex;align-items:center;justify-content:space-between;gap:12px}
 header>div{flex:1;min-width:0}h1{font-size:26px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header p{font-size:14px;margin:2px 0 0}
 button{font:inherit;color:#000;cursor:pointer}
 .back{flex:none;width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:none;color:#fff;font-size:24px;line-height:1;padding:0 2px 3px 0}
-.c{padding:20px max(20px,calc(50% - 320px))}[hidden]{display:none!important}
+.c{padding:20px max(20px,calc(50% - 275px))}[hidden]{display:none!important}
 .g{border:2px solid #000;border-radius:8px;overflow:hidden;margin-bottom:22px}
 .r{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:12px 14px;text-align:left;background:#fff;border:0;border-top:1px solid #000}
 .r:first-child{border-top:0}.r .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r b.n{font-weight:600}
@@ -217,7 +217,7 @@ input{width:100%;height:47px;font:inherit;padding:0 14px;border:2px solid #000;b
 .btn{display:block;width:100%;height:54px;font-size:18px;font-weight:700;border:2px solid #000;border-radius:8px;background:#fff}
 .btn.k{color:#fff;background:#000;margin-top:22px}
 .dim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:5}
-.sheet{position:fixed;left:0;right:0;max-width:680px;margin:0 auto;top:56px;bottom:0;background:#fff;border-radius:28px 28px 0 0;padding:20px 24px;z-index:6;overflow:auto}
+.sheet{position:fixed;left:0;right:0;max-width:598px;margin:0 auto;top:56px;bottom:0;background:#fff;border-radius:28px 28px 0 0;padding:20px 24px;z-index:6;overflow:auto}
 .bar{display:flex;justify-content:space-between}.rb{width:44px;height:44px;border-radius:50%;border:2px solid #000;background:#fff;font-size:20px;padding:0}.rb.k{background:#000;color:#fff}
 .warn{display:flex;align-items:flex-start;gap:10px;border:2px solid #000;border-radius:8px;padding:12px 14px;margin-bottom:22px}.warn b{display:block;font-size:14px}.warn p{font-size:13px;margin:2px 0 0}
 .big{display:flex;justify-content:center;margin:36px 0 40px}.sheet h3{font-size:22px;margin:0 0 4px}.sheet p{font-size:18px;margin:0 0 40px}
