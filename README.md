@@ -5,7 +5,7 @@ The e-paper screen is a dashboard you read at a glance; you add things by voice 
 Works in **English and Tiếng Việt (Vietnamese)**: every screen, the phone page and voice input, including sentences that mix both.
 
 > [!WARNING]
-> **Installed HeySticky before v1.3.1? Update once over USB.** Earlier versions use a flash layout that can't take a Wi-Fi update as big as v1.3.1, so Software Update can't install it. Install v1.3.1 once with esptool ([Install](#install)) or from Sticky Playground; after that, updates come over Wi-Fi again. Settings stay; to-dos, notes and books are on the card.
+> **Installed HeySticky before v1.3.1? Update once over USB.** Earlier versions use a flash layout that can't take a Wi-Fi update as big as v1.3.1, so Software Update can't install it. Install the latest version once with esptool ([Install](#install)) or from Sticky Playground; after that, updates come over Wi-Fi again. Settings stay; to-dos, notes and books are on the card.
 
 <p align="center">
   <img src="assets/preview.jpg" alt="HeySticky Home on a reTerminal Sticky: greeting, 6:57 PM clock, weather, indoor climate and 3 tasks today" width="320">
@@ -197,7 +197,7 @@ esptool --chip esp32s3 --baud 460800 write-flash --flash-mode dio --flash-freq 8
 
 Later versions install from **Settings › Software Update** over Wi-Fi; the notes, to-dos and settings stay.
 
-**Installed before v1.3.1?** Install v1.3.1 once this way (or from Sticky Playground). Earlier versions put the second update slot past 16 MB, where the Sticky can't check an image as big as the Reader's, so Software Update says the new version needs a USB install. Settings stay; to-dos, notes and books are on the card.
+**Installed before v1.3.1?** Install the latest version once this way (or from Sticky Playground). Earlier versions put the second update slot past 16 MB, where the Sticky can't check an image as big as the Reader's, so Software Update says the new version needs a USB install. Settings stay; to-dos, notes and books are on the card.
 
 ## Build from source
 

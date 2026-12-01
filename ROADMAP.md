@@ -1,6 +1,6 @@
 # HeySticky Roadmap
 
-What comes after **v1.3.1**. Last updated 2026-12-01.
+What comes after **v1.3.2**. Last updated 2026-12-01.
 
 HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your day at a glance and is not typed on, because the panel is too slow for a keyboard. Input comes by **voice** (hold the top button) and from the **phone**: the setup page today, a native iPhone app over Bluetooth later. Every screen is designed in Figma first, in English and Vietnamese, before it is built.
 
@@ -12,7 +12,7 @@ HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your
 | [Reader](#reader) | Released in v1.3.1 |
 | [AI (Updated)](#ai-update) | Next |
 | [Home widgets](#home-widgets) | Planned |
-| [Bambu Lab Monitor](#bambu-lab-monitor) | In testing |
+| [Bambu Lab Monitor](#bambu-lab-monitor) | Released in v1.3.2 |
 | [Home Assistant](#home-assistant) | Planned |
 | [Notion and calendar sync](#notion-and-calendar-sync) | Planned |
 | [Remote access](#remote-access) | Planned (experimental) |
@@ -26,6 +26,8 @@ HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your
 - **v1.2** — phone To-do and Notes pages, RTC clock, 12-hour times.
 - **v1.2.1** — Report a bug (GitHub or email), Web setup on home Wi-Fi.
 - **v1.3.1** — Reader (EPUB, TXT and Markdown books, card fonts) and a new flash layout so big updates install over Wi-Fi (one USB install).
+- **v1.3.2** — Bambu Lab Monitor (live print status, plate picture, horizontal view), Lock rotate, the ZDR switch
+  for AI notes, a crash and memory log added to Report a bug, and a fix for the phone page freezing the Sticky.
 
 ---
 
@@ -109,7 +111,7 @@ the Sticky turns out to matter.
 
 ## Bambu Lab Monitor
 
-**Status:** In testing
+**Status:** Released in v1.3.2
 
 **Why.** A print runs for hours; a glance at the Sticky should say how far it is, without opening Bambu Handy.
 
