@@ -157,7 +157,7 @@ The Sticky does no speech recognition itself: your recording goes to a speech-to
 
 **Cost:** about $0.80–0.95 a month at 20 memos a day of 15 s each (Voxtral Small ≈ $0.60, DeepSeek V4.1 Flash ≈ $0.18–0.36), plus OpenRouter's fee when you buy credit (5.5 %, at least $0.80). Prices checked 2026-11-19.
 
-**Privacy:** each recording is sent over HTTPS to the speech-to-text service you set; with OpenRouter it is passed on to the model's provider, and the Sticky asks OpenRouter for zero-data-retention providers only (models without one are refused when you tap Save). The transcript, your note instructions, the date, time and language go to the chat
+**Privacy:** each recording is sent over HTTPS to the speech-to-text service you set; with OpenRouter it is passed on to the model's provider, and the Sticky asks OpenRouter for zero-data-retention providers only. For AI for notes & to-dos you can turn this off under **Advanced › Zero Data Retention (ZDR)**: on Save, a model with no such provider asks whether to turn ZDR off, and with it off the provider may keep your transcripts and note instructions. Speech-to-text always uses ZDR. The transcript, your note instructions, the date, time and language go to the chat
 service. Nothing else leaves the Sticky. Keys stay in the Sticky's flash: the phone page only ever shows their first few characters, and they are never in the source or the `.bin`.
 
 ## microSD layout

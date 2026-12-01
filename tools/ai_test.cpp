@@ -61,6 +61,8 @@ int main() {
              "Now: 2026-11-18 21:30 (Wednesday)\nOutput language: English\nNote instructions: (none)\nTranscript: Mua sữa");
   assert(!deserializeJson(d, ai_body("deepseek/deepseek-v4.1-flash-1017", Route{true, "", "wafer"}, false, "", "", "x").c_str()));
   assert(d["provider"]["sort"].isNull() && String(d["provider"]["order"][0] | "") == "wafer" && d["provider"]["order"].size() == 1);
+  assert(!deserializeJson(d, ai_body("x-ai/grok-4.1-fast", Route{true, "", "", false}, false, "", "", "x").c_str()));  // 06h2 ZDR off
+  assert(d["provider"]["zdr"].isNull() && d["reasoning"]["enabled"] == false);
   assert(!deserializeJson(d, ai_body("gpt-4o-mini", Route(), true, "", "# Title", "x").c_str()));  // other APIs: no extra fields
   assert(d["provider"].isNull() && d["reasoning"].isNull() &&
          String(d["messages"][1]["content"] | "") == "Now: \nOutput language: Vietnamese\nNote instructions: # Title\nTranscript: x");
