@@ -1,24 +1,20 @@
 # HeySticky Roadmap
 
-What comes after **v1.3.1**. Last updated 2026-11-26.
+What comes after **v1.3.1**. Last updated 2026-12-01.
 
-HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your day at a glance and is not typed
-on, because the panel is too slow for a keyboard. Input comes by **voice** (hold the top button) and from the
-**phone**: the setup page today, a native iPhone app over Bluetooth later. Every screen is designed in Figma first,
-in English and Vietnamese, before it is built.
+HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your day at a glance and is not typed on, because the panel is too slow for a keyboard. Input comes by **voice** (hold the top button) and from the **phone**: the setup page today, a native iPhone app over Bluetooth later. Every screen is designed in Figma first, in English and Vietnamese, before it is built.
 
-**Status:** **Next** is being built now · **In development** is built on a branch and being tested · **Planned**
-is agreed but not started · **Considering** is an idea, not a promise.
-
-## At a glance
+## Cooking list
 
 | Feature | Status |
 | --- | --- |
-| [Poster](#poster) | Next |
+| [Poster](#poster) | Planned |
 | [Reader](#reader) | Released in v1.3.1 |
+| [AI (Updated)](#ai-update) | Next |
 | [Home widgets](#home-widgets) | Planned |
+| [Bambu Lab Monitor](#bambu-lab-monitor) | Next |
 | [Home Assistant](#home-assistant) | Planned |
-| [Notion daily sync](#notion-daily-sync) | Planned |
+| [Notion and calendar sync](#notion-and-calendar-sync) | Planned |
 | [Remote access](#remote-access) | Planned (experimental) |
 | [iPhone app over Bluetooth](#iphone-app-over-bluetooth) | Planned |
 | [Considering features](#considering-features) | Considering |
@@ -29,14 +25,13 @@ is agreed but not started · **Considering** is an idea, not a promise.
 - **v1.1** — AI voice: speak a to-do or a note.
 - **v1.2** — phone To-do and Notes pages, RTC clock, 12-hour times.
 - **v1.2.1** — Report a bug (GitHub or email), Web setup on home Wi-Fi.
-- **v1.3.1** — Reader (EPUB, TXT and Markdown books, card fonts) and a new flash layout so big updates install
-  over Wi-Fi (one USB install).
+- **v1.3.1** — Reader (EPUB, TXT and Markdown books, card fonts) and a new flash layout so big updates install over Wi-Fi (one USB install).
 
 ---
 
 ## Poster
 
-**Status:** Next
+**Status:** Planned
 
 **Why.** Some tasks matter more than a line in a list. A poster keeps one of them in front of you, big, with your
 own picture, until you take it down.
@@ -75,6 +70,29 @@ the firmware. Two rounds of device tests are done and fixed.
 - [x] Device test, then release.
 - [ ] Later: **PDF** (converted to text on the phone page with pdf.js) and books in sub-folders of `/books/`.
 
+## AI update
+
+**Status:** Next
+
+**Why.** When the AI can't turn a recording into a to-do or a note ("Not sure" 05b, "I didn't catch that", or
+speech-to-text, the AI or Wi-Fi down), what you said is lost today.
+
+**Tasks**
+
+- [ ] **Keep failed takes:** save each one on the card with its time, why it failed, and its transcript when there
+      is one (a recording is 32 KB a second, 1.92 MB at most).
+- [ ] **Retry at the end of the day,** by the Sticky itself with the same services: transcribe again only when there
+      is no transcript (speech-to-text, AI or Wi-Fi failed); otherwise send only the saved text to the AI, so
+      nothing is transcribed twice. Silence or noise is not retried.
+- [ ] **Phone page list** (designed in Figma first): each failed take with its transcript, play it in the browser
+      straight from the Sticky, Download and Delete. Over home Wi-Fi a 10 s take loads in under a second (estimate,
+      not measured).
+- [ ] Later, the same list in the [iPhone app](#iphone-app-over-bluetooth) over Bluetooth (slower: about 20–40 s for
+      a 1-minute take).
+
+**Open:** an optional nightly backup of failed takes to Cloudflare (R2 on the free plan), only if keeping them off
+the Sticky turns out to matter.
+
 ## Home widgets
 
 **Status:** Planned
@@ -87,7 +105,25 @@ the firmware. Two rounds of device tests are done and fixed.
       shaped by a real one rather than guessed.
 - [ ] **Deadline reminders:** beep at a task's due time, waking from sleep for it.
 
-**Widget ideas:** smart-home light, Bambu Lab print progress, stocks.
+**Widget ideas:** smart-home light, [Bambu Lab print progress](#bambu-lab-monitor), stocks.
+
+## Bambu Lab Monitor
+
+**Status:** Next
+
+**Why.** A print runs for hours; a glance at the Sticky should say how far it is, without opening Bambu Handy.
+
+**Tasks**
+
+- [ ] **Sign in** to the Bambu account on the phone page (password plus the email code or 2FA) and pick the printer.
+      The token expires, so the Sticky asks to sign in again when it does.
+- [ ] **Live status** over Bambu's cloud MQTT (`us.mqtt.bambulab.com:8883`, TLS, topic `device/<serial>/report`):
+      print name, state, progress, layer X / Y and time left. Works on any Wi-Fi with internet. Bambu's
+      [third-party rules](https://wiki.bambulab.com/en/software/third-party-integration) leave status pushes open;
+      only control, starting prints and remote video need authorization.
+- [ ] **Model picture:** the plate preview from the cloud task list (`cover` in
+      `GET api.bambulab.com/v1/user-service/my/tasks`), fetched once per print and dithered for e-ink (PNGdec is
+      already in the build).
 
 ## Home Assistant
 
@@ -101,17 +137,24 @@ the firmware. Two rounds of device tests are done and fixed.
 - [ ] Set up on the phone page; its row (06j) is already designed and hidden.
 - [ ] Offer entities as Home widgets once [Home widgets](#home-widgets) exist.
 
-## Notion daily sync
+## Notion and calendar sync
 
 **Status:** Planned
 
-**Why.** Many people keep their to-dos and notes in Notion; the Sticky should show the same list.
+**Why.** Many people keep their to-dos and notes in Notion and their day in a calendar; the Sticky should show the
+same.
 
 **Tasks**
 
-- [ ] Daily two-way sync of to-dos and notes; its phone page row (06i) is already designed and hidden.
-- [ ] Voice recordings handed to the phone over Bluetooth, then deleted from the card (needs the
-      [iPhone app](#iphone-app-over-bluetooth)).
+- [ ] Daily two-way sync of to-dos and notes with Notion; its phone page row (06i) is already designed and hidden.
+- [ ] **Google Calendar and Apple Calendar, read-only:** every event from both calendars on Home, from each
+      calendar's private iCal address (Google's "Secret address in iCal format", Apple's public calendar link),
+      pasted on the phone page. Fetched at midnight and with the hourly refresh while asleep, plus a Sync now
+      button. The Sticky never writes to a calendar. Google's file holds every past event, so the Sticky reads it
+      in pieces and keeps only the days it shows.
+- [ ] Phone page rows for both calendars, designed in Figma first.
+
+Failed voice recordings moved to the phone are now part of [AI update](#ai-update).
 
 ## Remote access
 
@@ -164,11 +207,14 @@ Ideas being weighed. None of them is promised.
 - **Voice stand.** A 3D-printed, USB-powered stand with a speaker and microphone, like a smart speaker: it listens
   for a wake word, runs the AI and speaks the reply while the Sticky shows it, and charges the Sticky. Needs a
   mute switch and a listening light. Shares the BLE link with the iPhone app.
+- **Gemini 3.5 Transcribe** (2026-11-30). Speech-to-text through Google's Gemini API instead of OpenAI:
+  `gemini-3.5-transcribe` costs about $0.003/min in and $0.002/min out. Google AI Pro's $10 monthly Cloud credit
+  covers it, and Google doesn't train on data sent with a paid key. Gemini has no `/audio/transcriptions`, so the
+  Sticky sends the WAV as base64 in one request (`input_audio` in `/chat/completions`), converting it while
+  sending so PSRAM holds no second copy. The sorting step works already: set the AI URL on the phone page to
+  `https://generativelanguage.googleapis.com/v1beta/openai`.
+- **Auto-rotate:** the setting is stored; rotation needs the IMU.
 
-## Housekeeping
+## Imporve Battery Usage
 
-Smaller items that don't need a release of their own.
-
-- [ ] **Battery:** measure one night on battery with hourly weather and the RTC clock, then decide on **hourly
-      deep sleep on Home** (clock updated hourly instead of every minute) for longer battery life.
-- [ ] **Auto-rotate:** the setting is stored; rotation needs the IMU.
+- [ ] **Battery:** measure one night on battery with hourly weather and the RTC clock, then decide on **hourly deep sleep on Home** (clock updated hourly instead of every minute) for longer battery life.

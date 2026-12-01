@@ -268,9 +268,11 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
 
 - [Poster](ROADMAP.md#poster)
 - [Reader](ROADMAP.md#reader)
+- [AI update](ROADMAP.md#ai-update)
 - [Home widgets](ROADMAP.md#home-widgets)
+- [Bambu Lab Monitor](ROADMAP.md#bambu-lab-monitor)
 - [Home Assistant](ROADMAP.md#home-assistant)
-- [Notion daily sync](ROADMAP.md#notion-daily-sync)
+- [Notion and calendar sync](ROADMAP.md#notion-and-calendar-sync)
 - [Remote access](ROADMAP.md#remote-access)
 - [iPhone app over Bluetooth](ROADMAP.md#iphone-app-over-bluetooth)
 - [Considering features](ROADMAP.md#considering-features)
