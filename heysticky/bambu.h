@@ -26,6 +26,7 @@ inline volatile bool g_bbDirty = false;  // a report changed something on screen
 inline volatile bool g_bbAuthFail = false;  // the token was refused: sign in again
 inline volatile bool g_bbRun = false;    // the worker should run (09 is open)
 inline volatile bool g_bbPicWant = false;
+inline volatile bool g_bbPicNew = false;  // a picture just arrived: show it now, not at the next minute
 inline volatile uint32_t g_bbSeen = 0;   // millis() of the last report
 inline uint8_t *g_bbPic = nullptr, *g_bbPicH = nullptr;  // 1-bit plate pictures (MSB first), null = no picture (logo)
 inline String g_bbPicTask;               // the task the picture belongs to
@@ -451,6 +452,7 @@ inline void bb_task(void *) {
   g_bbMqtt = esp_mqtt_client_init(&c);
   esp_mqtt_client_register_event(g_bbMqtt, MQTT_EVENT_ANY, bb_event, nullptr);
   esp_mqtt_client_start(g_bbMqtt);
+  if (!g_bbPic) g_bbPicWant = true;  // the newest print's picture, also when the printer is idle
   uint32_t pushed = millis();
   while (g_bbRun && !g_bbAuthFail) {
     if (g_bbPicWant) {
@@ -459,7 +461,7 @@ inline void bb_task(void *) {
       const String task = g_bb.task;
       xSemaphoreGive(g_bbLock);
       g_bbPicTask = task;
-      bb_fetch_picture(task);
+      g_bbPicNew = bb_fetch_picture(task);
       g_bbDirty = true;
     }
     if (millis() - pushed >= BB_PUSHALL_MS) {

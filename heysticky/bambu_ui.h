@@ -171,11 +171,12 @@ inline void draw_bambu_live(const BambuState &s) {
     if (s.ams) bb_ams(s, g, g.aY);
     return;
   }
-  // 09b: not printing. Portrait: message above the cards; horizontal: message on the left, cards where they always are.
-  ui_text(F_X32, TR("Not printing", "Không in"), 40, 136, 42);
-  if (s.job[0]) ui_wrap(F_R20, String(TR("Last print: ", "Lần in trước: ")) + s.job, 40, 184, land ? 348 : 400, 26, 2);
-  bb_temps(s, g, land ? g.tY : 256);
-  if (s.ams) bb_ams(s, g, land ? g.aY : 400);
+  // 09b: not printing. The last print's picture where the print's would be, "Not printing" beside it, then the cards.
+  bb_picture(g);
+  ui_text(F_B28, TR("Not printing", "Không in"), g.pctX, land ? 160 : 165, 37);
+  if (s.job[0]) ui_wrap(F_R20, String(TR("Last print: ", "Lần in trước: ")) + s.job, g.pctX, land ? 203 : 208, g.detW, 26, 2);
+  bb_temps(s, g, land ? g.tY : 316);
+  if (s.ams) bb_ams(s, g, land ? g.aY : 460);
 }
 
 // 09a / 09d: the notice layout of 04d1 (portrait). Returns the button's y.

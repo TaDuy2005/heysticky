@@ -230,8 +230,10 @@ inline void bambu_loop() {
   }
   if (!g_bbDirty) return;
   const String now = bambu_label(bambu_now());
-  if (now != label || millis() - drawn >= 60000 || bb_notice_needed()) {
+  if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew) {
     g_bbDirty = false;
+    g_bbPicNew = false;
+    Serial.printf("[bambu] redraw: %s\n", now.c_str());
     label = now;
     drawn = millis();
     draw_screen();
