@@ -292,7 +292,7 @@ inline PNG *g_bbPng = nullptr;
 inline BbPic g_bbAcc[2];
 
 inline int bb_png_draw(PNGDRAW *p) {
-  g_bbPng->getLineAsRGB565(p, g_bbAcc[0].line, PNG_RGB565_LITTLE_ENDIAN, 0xffffffff);  // transparent = white paper
+  g_bbPng->getLineAsRGB565(p, g_bbAcc[0].line, PNG_RGB565_LITTLE_ENDIAN, 0x00ffffff);  // blend transparency over white (0xffffffff would ignore alpha: black)
   for (BbPic &b : g_bbAcc) for (int x = 0; x < p->iWidth; x++) bb_pixel(b, x, p->y, g_bbAcc[0].line[x]);
   return 1;
 }
