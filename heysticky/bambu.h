@@ -42,8 +42,8 @@ inline int bb_http(const String &url, const String &body, String &out, bool auth
   http.setTimeout(12000);
   http.useHTTP10(true);  // no chunked replies: they arrive whole
   if (!http.begin(tls, url)) return -1;
+  http.setUserAgent("HeySticky");  // Bambu's Cloudflare answers 403 to the default "ESP32HTTPClient" (addHeader can't set it)
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("User-Agent", "HeySticky");
   if (auth) http.addHeader("Authorization", "Bearer " + cfg_get("bb_tok"));
   if (cookie.length()) http.addHeader("Cookie", cookie);
   if (csrf.length()) http.addHeader("x-bbl-csrf-token", csrf);
@@ -339,6 +339,7 @@ inline bool bb_fetch_picture(const String &task) {
   HTTPClient http;
   http.setTimeout(15000);
   http.useHTTP10(true);
+  http.setUserAgent("HeySticky");
   if (!http.begin(tls, cover) || http.GET() != 200) { http.end(); return false; }
   const int len = http.getSize();
   if (len <= 0 || size_t(len) > BB_PIC_MAX) { http.end(); return false; }
