@@ -513,7 +513,7 @@ inline void editor_tap(int x, int y) {
 inline void settings_tap(int x, int y) {
   if (x < 40 || x >= 440) return;
   switch (srow_at(y, SROW_H, SR_COUNT)) {
-    case SR_ROTATE: cfg_set("rotate", set_rotate() ? "0" : "1"); g_redraw = true; break;
+    case SR_ROTATE: cfg_set("rotlock", set_rotlock() ? "0" : "1"); g_redraw = true; break;
     case SR_SOUND: hw_beep(); show(SCR_SOUND); break;
     case SR_CONFIG: hw_beep(); show(SCR_CONFIG); break;
     case SR_SLEEP: hw_beep(); show(SCR_SLEEP); break;

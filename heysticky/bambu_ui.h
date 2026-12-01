@@ -2,6 +2,7 @@
 // (800x480, picked by the IMU), "09b Idle", "09c Offline", "09a Plug in (on battery)" and "09d Not signed in".
 #pragma once
 #include "ui.h"
+#include "settings_ui.h"  // set_rotlock
 #include "bambu.h"
 
 // ---------- which way up ----------
@@ -14,6 +15,7 @@ inline uint8_t g_bbRot = 1;
 
 // 1 = portrait; 0 / 2 = horizontal. Keeps the last answer while it lies flat or turns.
 inline uint8_t bb_rotation() {
+  if (set_rotlock()) return 1;
   int16_t a[3];
   if (!hw_imu_read(a)) return g_bbRot;
   const float l = a[IMU_LAND_AXIS], p = a[1 - IMU_LAND_AXIS];

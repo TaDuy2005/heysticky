@@ -213,7 +213,7 @@ Ideas being weighed. None of them is promised.
   Sticky sends the WAV as base64 in one request (`input_audio` in `/chat/completions`), converting it while
   sending so PSRAM holds no second copy. The sorting step works already: set the AI URL on the phone page to
   `https://generativelanguage.googleapis.com/v1beta/openai`.
-- **Auto-rotate:** the setting is stored; rotation needs the IMU.
+- **Lock rotate:** keeps the Bambu Lab screen portrait; off, it turns with the IMU.
 
 ## Imporve Battery Usage
 

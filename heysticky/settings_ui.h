@@ -29,13 +29,14 @@ inline int srow_at(int y, int h, int n) {  // row index under y, or -1
 // ---------- 04 Settings ----------
 enum SetRow : uint8_t { SR_ROTATE, SR_SOUND, SR_LANG, SR_UPDATE, SR_CONFIG, SR_SLEEP, SR_WEB, SR_BUG, SR_ABOUT, SR_COUNT };
 inline const struct { const Icon *icon; const char *label, *vi; } SET_ROWS[SR_COUNT] = {
-  {&ICON_SET_ROTATE, "Auto-rotate", "Tự xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
+  {&ICON_SET_ROTATE, "Lock rotate", "Khóa xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
   {&ICON_SET_LANG, "Language & Font", "Ngôn ngữ & Phông"}, {&ICON_SET_UPDATE, "Software Update", "Cập nhật phần mềm"},
   {&ICON_SET_CONFIG, "Configuration", "Cấu hình"}, {&ICON_SET_SLEEP, "Auto-sleep", "Tự ngủ"}, {&ICON_SET_WEB, "Web setup", "Cài đặt qua web"},
   {&ICON_SET_BUG, "Report a bug", "Báo lỗi"}, {&ICON_SET_ABOUT, "About", "Thông tin"},
 };
 
-inline bool set_rotate() { return cfg_get("rotate") == "1"; }  // stored only: no screen rotates yet (needs the IMU)
+// Lock rotate (key rotlock, off by default): the Bambu Lab screen stays portrait instead of following the IMU.
+inline bool set_rotlock() { return cfg_get("rotlock") == "1"; }
 
 inline void draw_settings() {
   display.fillScreen(PAPER);
@@ -45,7 +46,7 @@ inline void draw_settings() {
     const int y = SROW_TOP + i * SROW_H;
     ui_icon(*SET_ROWS[i].icon, 40, y + 20);
     ui_text(F_B28, TR(SET_ROWS[i].label, SET_ROWS[i].vi), 86, y + 17, 37);
-    if (i == SR_ROTATE) ui_toggle(372, y + 17, set_rotate());
+    if (i == SR_ROTATE) ui_toggle(372, y + 17, set_rotlock());
     else ui_icon(ICON_CHEV, 414, y + 23);
     if (i == SR_SOUND) ui_text(F_R25, g_sound ? TR("On", "Bật") : TR("Off", "Tắt"), 406, y + 19, 33, AL_RIGHT);
     display.fillRect(40, y + SROW_H - 1, 400, 1, INK);
