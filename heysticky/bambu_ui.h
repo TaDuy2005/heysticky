@@ -189,7 +189,7 @@ inline int draw_bb_notice(const String &head, const String &sub, const String &b
   bb_topbar(W);
   ui_text(F_X32, head, 40, 144, 42);
   ui_text(F_B25, sub, 40, 194, 33);
-  const int lines = ui_wrap(F_R25, body, 40, 235, 400, 33, 4);
+  const int lines = ui_wrap(F_R25, body, 40, 235, 400, 33, 6);  // 09a runs to 5 lines on the device
   const int by = 235 + lines * 33 + 32;
   ui_button(40, by, 400, 72, true, nullptr, btn);
   return by;
