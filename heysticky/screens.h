@@ -10,10 +10,12 @@
 #include "settings_ui.h"
 #include "ai_ui.h"
 #include "ai.h"
+#include "bambu_ui.h"
 
 enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD,
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
+                       SCR_BAMBU, SCR_BBWARN,
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW };  // Settings last
@@ -171,7 +173,7 @@ struct Tile { int x, y; const Icon *icon; const char *label, *vi; bool later; };
 inline const Tile TILES[] = {
   {40, 126, &ICON_APP_TODO, "To-do", "Việc cần làm", false},   {250, 126, &ICON_APP_NOTE, "Notes", "Ghi chú", false},
   {40, 306, &ICON_APP_GEAR, "Settings", "Cài đặt", false}, {250, 306, &ICON_APP_HOME, "Home", "Nhà", true},
-  {40, 486, &ICON_APP_BOOK, "Reader", "Đọc", false},
+  {40, 486, &ICON_APP_BOOK, "Reader", "Đọc", false},        {250, 486, &ICON_APP_BAMBU, "Bambu Lab", "Bambu Lab", false},
 };
 
 inline void draw_apps() {
@@ -194,9 +196,45 @@ inline void draw_apps() {
 }
 
 inline int apps_hit(int x, int y) {
-  for (int i = 0; i < 5; i++)
+  for (int i = 0; i < int(sizeof TILES / sizeof TILES[0]); i++)
     if (x >= TILES[i].x && x < TILES[i].x + 190 && y >= TILES[i].y && y < TILES[i].y + 160) return i;
   return -1;
+}
+
+// ---------- Bambu Lab (09*) ----------
+inline bool g_bbWarned = false;  // 09a seen since the tile was tapped
+inline void show(Screen s);
+inline void draw_screen();
+inline void open_bambu() {  // on battery, 09a first: this screen never sleeps
+  ui_battery_pct();
+  g_bbWarned = false;
+  g_bbRot = bb_rotation();
+  show(!g_plugged && bb_ready() ? SCR_BBWARN : SCR_BAMBU);
+}
+
+// While 09 is open: MQTT runs (bambu.h); a change redraws at once when the state word changes, else once a minute;
+// turning the Sticky redraws in the new orientation.
+inline void bambu_loop() {
+  static uint32_t drawn = 0, imuAt = 0;
+  static String label;
+  const bool on = g_screen == SCR_BAMBU;
+  bambu_run(on);
+  if (!on) { label = ""; return; }
+  if (millis() - imuAt >= 1000 && !bb_notice_needed()) {
+    imuAt = millis();
+    const uint8_t r = bb_rotation();
+    if (r != g_bbRot) { g_bbRot = r; Serial.printf("[bambu] rotation %d\n", r); drawn = millis(); show(SCR_BAMBU); return; }
+  }
+  if (!g_bbDirty) return;
+  const String now = bambu_label(bambu_now());
+  if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew) {
+    g_bbDirty = false;
+    g_bbPicNew = false;
+    label = now;
+    drawn = millis();
+    draw_screen();
+    ui_partial(0, 0, display.width(), display.height());
+  }
 }
 
 // ---------- navigation ----------
@@ -246,10 +284,13 @@ inline void draw_screen() {
     case SCR_REVIEW: draw_review(); break;
     case SCR_DONE: draw_done(); break;
     case SCR_FAILED: draw_failed(); break;
+    case SCR_BAMBU: draw_bambu(); break;
+    case SCR_BBWARN: draw_bbwarn(); break;
   }
 }
 
 inline void show(Screen s) {  // screen change: full refresh
+  if (s != SCR_BAMBU && display.getRotation() != 1) display.setRotation(1);  // only Bambu Lab turns (IMU)
   g_screen = s;
   g_redraw = false;
   draw_screen();
@@ -468,7 +509,7 @@ inline void editor_tap(int x, int y) {
 inline void settings_tap(int x, int y) {
   if (x < 40 || x >= 440) return;
   switch (srow_at(y, SROW_H, SR_COUNT)) {
-    case SR_ROTATE: cfg_set("rotate", set_rotate() ? "0" : "1"); g_redraw = true; break;
+    case SR_ROTATE: cfg_set("rotlock", set_rotlock() ? "0" : "1"); g_redraw = true; break;
     case SR_SOUND: hw_beep(); show(SCR_SOUND); break;
     case SR_CONFIG: hw_beep(); show(SCR_CONFIG); break;
     case SR_SLEEP: hw_beep(); show(SCR_SLEEP); break;
@@ -659,6 +700,7 @@ inline void back() {
   else if (settings_screen(g_screen)) go(settings_parent());
   else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
+  else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN) go(SCR_APPS);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
   else if (g_screen == SCR_CONTENTS) go(SCR_BOOK);
@@ -846,14 +888,22 @@ constexpr int EDGE_SWIPE = 100;  // ...and must travel this far up
 
 // Touch events come from the touch task's queue, so taps made during a refresh are not lost.
 // DOWN acts on keys; UP (with the DOWN position) acts on taps, swipes and buttons.
+// Touch comes in portrait coordinates; the horizontal Bambu Lab screen (rotation 0 or 2) turns them its way.
+inline void touch_turn(int16_t &x, int16_t &y) {
+  const int16_t px = x, py = y;
+  if (display.getRotation() == 0) { x = H - 1 - py; y = px; }
+  else if (display.getRotation() == 2) { x = py; y = W - 1 - px; }
+}
+
 inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
+  if (display.getRotation() != 1) { touch_turn(x0, y0); touch_turn(x1, y1); }
   const int dx = x1 - x0;
   const bool swipe = abs(dx) > 80 && abs(dx) > abs(y1 - y0);
-  if (y0 >= EDGE_Y && y0 - y1 >= EDGE_SWIPE) { hw_beep(); go_home(); return; }  // swipe up from the bottom edge
+  if (y0 >= display.height() - (H - EDGE_Y) && y0 - y1 >= EDGE_SWIPE) { hw_beep(); go_home(); return; }  // swipe up from the bottom edge
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
   if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
-                settings_screen(g_screen) || reader_screen(g_screen))) {
+                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || settings_screen(g_screen) || reader_screen(g_screen))) {
     if (dx > 0) back();
     else if (g_screen == SCR_HOME) go(SCR_APPS);
     return;
@@ -884,6 +934,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (t == 1) { hw_beep(); open_notes(); }
       else if (t == 2) { hw_beep(); show(SCR_SETTINGS); }
       else if (t == 4) { hw_beep(); open_library(); }
+      else if (t == 5) { hw_beep(); open_bambu(); }
       return;
     }
     case SCR_TODO: todo_tap(x0, y0); return;
@@ -915,6 +966,8 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_REVIEW: review_tap(x0, y0); return;
     case SCR_DONE: done_tap(x0, y0); return;
     case SCR_FAILED: failed_tap(x0, y0); return;
+    case SCR_BBWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); g_bbWarned = true; show(SCR_BAMBU); } return;
+    case SCR_BAMBU: if (bb_notice_needed() && in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } return;
     case SCR_NOTE: note_view_tap(x0, y0); return;
     case SCR_DELNOTE:
       if (in(x0, y0, 40, 705, 193, 79)) {

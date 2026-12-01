@@ -62,8 +62,18 @@ minute and the weather every 60 min. UP + DOWN shuts it down; it turns itself of
 </tr>
 <tr>
 <td><img src="assets/screens/settings.png" alt="Settings" width="200"></td>
-<td><b>Settings.</b> Sound (volume Low / Medium / High), Language &amp; Font, Software Update, Configuration (city,
+<td><b>Settings.</b> Lock rotate (keeps Bambu Lab portrait), Sound (volume Low / Medium / High), Language &amp; Font, Software Update, Configuration (city,
 timezone, °C / °F), Auto-sleep, Web setup, Report a bug, About (SN, MAC, version, SD card and its files).</td>
+</tr>
+<tr>
+<td><img src="assets/screens/bambu.png" alt="Bambu Lab Monitor printing" width="200"></td>
+<td><b>Bambu Lab Monitor.</b> Apps → Bambu Lab shows a print at a glance: state, progress, layer, time left and
+finish time, nozzle, bed and chamber temperatures with the air mode, and the AMS trays with how much filament is
+left. The plate picture comes from Bambu cloud and is dithered for e-ink; when nothing is printing, the last
+print's picture stays. Sign in to a global Bambu account and pick the printer on the phone page; the Sticky keeps a
+token, not the password. Live status comes over Bambu's cloud MQTT, only while this screen is open. Stand the Sticky
+on its long edge for a horizontal layout, or turn on Lock rotate to keep it portrait. The screen doesn't sleep, so on
+battery it asks you to plug in first.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/home-vi.png" alt="Home in Vietnamese" width="200"></td>
@@ -246,7 +256,7 @@ for t in notes todo settings wifi reader; do c++ -std=c++17 -I heysticky tools/$
 The AI and report tests also need ArduinoJson (installed by the build profile):
 
 ```bash
-for t in ai report; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
+for t in ai report bambu; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
 Report a bug opens GitHub's New issue page or the phone's mail app (to `heystickyreport@gmail.com`, where a Gmail

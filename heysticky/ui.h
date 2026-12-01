@@ -91,11 +91,12 @@ inline int ui_battery_pct() {
 }
 
 inline void ui_status_bar(int pct) {
-  display.fillRect(0, 0, W, 40, PAPER);
+  const int sw = display.width();  // 480, or 800 on the horizontal Bambu Lab screen
+  display.fillRect(0, 0, sw, 40, PAPER);
   ui_text(F_B20, "HeySticky", 16, 7, 26);
   // Right group flows from the right edge like Figma's auto layout: "%", 8 px, battery (30), 8 px, Wi-Fi (28).
-  const int tw = ui_text(F_B20, pct >= 0 ? String(pct) + "%" : "--", 464, 7, 26, AL_RIGHT);
-  const int bx = 464 - tw - 8 - 30;  // battery frame left (390 for "82%")
+  const int tw = ui_text(F_B20, pct >= 0 ? String(pct) + "%" : "--", sw - 16, 7, 26, AL_RIGHT);
+  const int bx = sw - 16 - tw - 8 - 30;  // battery frame left (390 for "82%")
   // battery: body 21x13 (stroke 3), nub, fill up to 13 px wide
   display.fillRoundRect(bx + 2, 13, 23, 15, 3, INK);
   display.fillRect(bx + 5, 16, 17, 9, PAPER);
@@ -185,7 +186,7 @@ inline void ui_full() { display.update(); g_partials = 0; }
 // partial re-drove that old change (ghosts of 05 on 05a, of Home on 05). The first partial after a full
 // refresh therefore covers the whole screen: only changed pixels move, and the RAM is in step again.
 inline void ui_partial(int x, int y, int w, int h, int fullEvery = FULL_EVERY) {
-  if (g_partials == 0) x = y = 0, w = W, h = H;
+  if (g_partials == 0) x = y = 0, w = display.width(), h = display.height();  // 800x480 when turned
   if (++g_partials >= fullEvery) { ui_full(); return; }
   const uint32_t t = millis();
   display.updatePartial(x, y, w, h);

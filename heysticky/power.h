@@ -16,6 +16,7 @@ constexpr uint32_t WEB_IDLE_MS = 5UL * 60 * 1000;  // Web setup turns off after 
 inline bool may_sleep() {
   if (!g_sleepMin || g_webOn || g_ota == OTA_CHECKING || g_ota == OTA_INSTALLING) return false;
   if (g_screen == SCR_LISTEN || g_screen == SCR_WORKING) return false;  // they end by themselves
+  if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN) return false;  // Bambu Lab stays live (09a warns on battery)
   return millis() - g_lastInput >= g_sleepMin * 60000UL;
 }
 

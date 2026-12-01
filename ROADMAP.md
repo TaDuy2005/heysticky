@@ -12,7 +12,7 @@ HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your
 | [Reader](#reader) | Released in v1.3.1 |
 | [AI (Updated)](#ai-update) | Next |
 | [Home widgets](#home-widgets) | Planned |
-| [Bambu Lab Monitor](#bambu-lab-monitor) | Next |
+| [Bambu Lab Monitor](#bambu-lab-monitor) | In testing |
 | [Home Assistant](#home-assistant) | Planned |
 | [Notion and calendar sync](#notion-and-calendar-sync) | Planned |
 | [Remote access](#remote-access) | Planned (experimental) |
@@ -109,21 +109,23 @@ the Sticky turns out to matter.
 
 ## Bambu Lab Monitor
 
-**Status:** Next
+**Status:** In testing
 
 **Why.** A print runs for hours; a glance at the Sticky should say how far it is, without opening Bambu Handy.
 
 **Tasks**
 
-- [ ] **Sign in** to the Bambu account on the phone page (password plus the email code or 2FA) and pick the printer.
-      The token expires, so the Sticky asks to sign in again when it does.
-- [ ] **Live status** over Bambu's cloud MQTT (`us.mqtt.bambulab.com:8883`, TLS, topic `device/<serial>/report`):
+- [x] **Sign in** to the Bambu account on the phone page (password plus the email code or 2FA) and pick the printer.
+      The token expires, so the Sticky asks to sign in again when it does. Sign-in with two-step verification is
+      untested.
+- [x] **Live status** over Bambu's cloud MQTT (`us.mqtt.bambulab.com:8883`, TLS, topic `device/<serial>/report`):
       print name, state, progress, layer X / Y and time left. Works on any Wi-Fi with internet. Bambu's
       [third-party rules](https://wiki.bambulab.com/en/software/third-party-integration) leave status pushes open;
       only control, starting prints and remote video need authorization.
-- [ ] **Model picture:** the plate preview from the cloud task list (`cover` in
+- [x] **Model picture:** the plate preview from the cloud task list (`cover` in
       `GET api.bambulab.com/v1/user-service/my/tasks`), fetched once per print and dithered for e-ink (PNGdec is
       already in the build).
+- [x] **Horizontal layout** chosen by the IMU, and **Lock rotate** in Settings to keep the screen portrait.
 
 ## Home Assistant
 
@@ -213,7 +215,7 @@ Ideas being weighed. None of them is promised.
   Sticky sends the WAV as base64 in one request (`input_audio` in `/chat/completions`), converting it while
   sending so PSRAM holds no second copy. The sorting step works already: set the AI URL on the phone page to
   `https://generativelanguage.googleapis.com/v1beta/openai`.
-- **Auto-rotate:** the setting is stored; rotation needs the IMU.
+- **Lock rotate:** keeps the Bambu Lab screen portrait; off, it turns with the IMU.
 
 ## Imporve Battery Usage
 

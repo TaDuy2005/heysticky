@@ -285,6 +285,7 @@ select{width:100%;height:47px;font:inherit;padding:0 40px 0 14px;border:2px soli
 <div class="c" id="v-ai" hidden></div>
 <div class="c" id="v-stt" hidden></div>
 <div class="c" id="v-nai" hidden></div>
+<div class="c" id="v-bbl" hidden></div>
 <div class="c" id="v-todo" hidden></div>
 <div class="c" id="v-task" hidden></div>
 <div class="c" id="v-notes" hidden></div>
@@ -319,10 +320,10 @@ async function load(){try{S=await(await api('/api/status')).json()}catch(e){retu
 function go(v,d){view=v;det=d||'';dirty=()=>false;
  if(v==='setup')counts();if(v==='todo')todoView();if(v==='task')taskView();if(v==='notes')notesView();if(v==='reader')readerView();if(v==='books')booksView();if(v==='rfonts')rfontsView();if(v==='note')noteView();if(v==='noteed')noteEdView();if(v==='bug')bugView();
  if(v==='profile'){$('name').value=S.name||'';$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=L('✓  Save to Sticky','✓  Lưu vào Sticky')}
- if(v==='fonts')fontsView();if(v==='addfont')addView();if(v==='integ')integView();if(v==='ai')aiView();if(v==='stt'||v==='nai')svcView(v);
+ if(v==='fonts')fontsView();if(v==='addfont')addView();if(v==='integ')integView();if(v==='ai')aiView();if(v==='stt'||v==='nai')svcView(v);if(v==='bbl')bblView();
  render();scrollTo(0,0)}
 // Each page opened gets a history entry, so the phone's swipe back (and ‹, and "done" returns) all go up one page.
-const UP={books:'reader',rfonts:'reader',det:'wifi',addfont:'fonts',ai:'integ',stt:'ai',nai:'ai',task:'todo',note:'notes'};
+const UP={bbl:'integ',books:'reader',rfonts:'reader',det:'wifi',addfont:'fonts',ai:'integ',stt:'ai',nai:'ai',task:'todo',note:'notes'};
 function nav(v,d){history.pushState(null,'');go(v,d)}
 // A form with unsaved changes asks first (06p2 / 06r2): the back step is undone until Discard.
 addEventListener('popstate',()=>{if(dirty()){history.pushState(null,'');alertBox(L('Discard changes?','Bỏ thay đổi?'),L('Your changes won’t be saved.','Thay đổi sẽ không được lưu.'),L('Discard','Bỏ'),()=>{dirty=()=>false;history.back()});return}
@@ -342,9 +343,9 @@ function row(n,o){const joining=S.join&&S.join.state==='busy'&&S.join.ssid===n.s
 
 function render(){
  const cur=S.cur?S.cur.ssid:'';
- for(const v of['setup','profile','wifi','det','fonts','addfont','integ','ai','stt','nai','todo','task','notes','note','noteed','reader','books','rfonts','bug'])$('v-'+v).hidden=v!==view;
+ for(const v of['setup','profile','wifi','det','fonts','addfont','integ','ai','stt','nai','bbl','todo','task','notes','note','noteed','reader','books','rfonts','bug'])$('v-'+v).hidden=v!==view;
  $('back').hidden=view==='setup';$('sub').hidden=view!=='setup';
- $('ttl').textContent={setup:L('HeySticky setup','Cài đặt HeySticky'),profile:L('Profile','Hồ sơ'),wifi:'Wi-Fi',det,fonts:L('Font book','Sổ tay phông chữ'),addfont:L('Add font','Thêm phông'),integ:L('Integrations','Tích hợp'),ai:'AI',stt:SVC.stt(),nai:SVC.nai(),
+ $('ttl').textContent={setup:L('HeySticky setup','Cài đặt HeySticky'),profile:L('Profile','Hồ sơ'),wifi:'Wi-Fi',det,fonts:L('Font book','Sổ tay phông chữ'),addfont:L('Add font','Thêm phông'),integ:L('Integrations','Tích hợp'),ai:'AI',bbl:'Bambu Lab',stt:SVC.stt(),nai:SVC.nai(),
   todo:L('To-do','Việc cần làm'),task:det==='new'?L('New task','Việc mới'):L('Edit task','Sửa việc'),notes:L('Notes','Ghi chú'),note:L('Note','Ghi chú'),noteed:det==='new'?L('New note','Ghi chú mới'):L('Edit note','Sửa ghi chú'),reader:L('Reader','Đọc sách'),books:L('Books','Sách'),rfonts:L('Fonts','Phông chữ'),
   bug:L('Report a bug','Báo lỗi')}[view];
  const t=$('ttl');let z=26;t.style.fontSize='';while(t.scrollWidth>t.clientWidth&&z>16)t.style.fontSize=--z+'px';  // long titles shrink to fit
@@ -490,8 +491,50 @@ function addView(){FF={};const v=$('v-addfont'),nm=E('input',{id:'fname',maxLeng
   E('h2',{textContent:L('Preview — as on the Sticky','Xem trước — như trên Sticky')}),pv,
   E('p',{className:'note',style:'margin:0',textContent:L('Numbers on Home and the clock keep the built-in font.','Số trên Trang chủ và đồng hồ vẫn dùng phông có sẵn.')}),upb,msg)}
 // ---------- Integrations (06g) + AI (06h). Notion, Home Assistant and Remote access come in Phase 3. ----------
-function integView(){const r=E('button',{className:'r'},E('b',{className:'n',textContent:'AI'}),E('span',{className:'ch',textContent:'›'}));
- r.onclick=()=>nav('ai');$('v-integ').replaceChildren(E('div',{className:'g'},r))}
+function integView(){const r=(t,v)=>{const b=E('button',{className:'r'},E('b',{className:'n',textContent:t}),E('span',{className:'ch',textContent:'›'}));b.onclick=()=>nav(v);return b};
+ $('v-integ').replaceChildren(E('div',{className:'g'},r('AI','ai'),r('Bambu Lab','bbl')))}
+// ---------- Bambu Lab (06w–06w3): sign in (password once, then a code if Bambu asks), choose the printer, signed in ----------
+let BB={};
+async function bbLoad(){try{BB=await(await api('/api/bambu')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
+async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad())return;
+ const slot=E('div'),desc=E('p',{className:'sd'});
+ v.append(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('GLOBAL ACCOUNTS','TÀI KHOẢN QUỐC TẾ')}),desc,slot));
+ const spin=t=>{const sp=H(svg(36,'<circle cx="12" cy="12" r="9" opacity=".2"/><path d="M21 12a9 9 0 0 0-9-9"/>'));sp.classList.add('spin');popBox(sp,t,'')};
+ const fail=t=>popBox(H(svg(36,'<circle cx="12" cy="12" r="10" stroke-width="2"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>')),L('Couldn\'t sign in','Không đăng nhập được'),t,null);
+ const why=R=>R.r==='wrong'?L('Wrong email, password or code. Check them and try again.','Sai email, mật khẩu hoặc mã. Hãy kiểm tra rồi thử lại.')
+  :R.r==='wifi'?L('The Sticky isn\'t on Wi-Fi. Join a network first.','Sticky chưa kết nối Wi-Fi. Hãy kết nối một mạng trước.')
+  :L('Bambu Lab answered ','Bambu Lab trả lời ')+(R.code||'?')+'.';
+ const field=(id,t,ph,pw)=>{const i=E('input',{id,placeholder:ph||'',type:pw?'password':'text',autocomplete:'off',autocapitalize:'off',spellcheck:false,maxLength:120});return[i,[lab(id,t),i]]};
+ async function send(p,b){spin(L('Signing in…','Đang đăng nhập…'));let R;try{const r=await api(p,b);if(!r.ok)throw 0;R=await r.json()}catch(e){R={r:'err'}}
+  close();if(R.r==='ok')return printers();if(R.r==='code'||R.r==='tfa')return code(R.r);fail(why(R))}
+ function signin(){desc.textContent=L('See your printer’s progress on the Sticky. The password is used once to sign in; the Sticky keeps only the sign-in token.','Xem tiến độ máy in trên Sticky. Mật khẩu chỉ dùng một lần để đăng nhập; Sticky chỉ giữ mã đăng nhập.');
+  const [m,fm]=field('b-mail','Email','you@example.com'),[p,fp]=field('b-pass',L('Password','Mật khẩu'),'',1);
+  const ok=E('button',{type:'button',className:'k',textContent:L('Sign in','Đăng nhập')});
+  ok.onclick=()=>{if(!m.value.trim())return alertBox(L('Enter your email','Hãy nhập email'));send('/api/bambu/login',{email:m.value.trim(),password:p.value})};
+  slot.replaceChildren(E('div',{className:'pf'},...fm,...fp,E('div',{className:'two'},E('button',{type:'button',textContent:L('Cancel','Huỷ'),onclick:()=>history.back()}),ok)))}
+ function code(kind){desc.textContent=kind==='tfa'?L('Enter the code from your authenticator app.','Nhập mã trong ứng dụng xác thực.'):L('Bambu Lab sent a code to your email. Enter it here.','Bambu Lab đã gửi mã tới email của bạn. Nhập mã vào đây.');
+  const [c,fc]=field('b-code',L('Code','Mã'),L('6-digit code','Mã 6 số'));c.inputMode='numeric';
+  const ok=E('button',{type:'button',className:'k',textContent:L('Continue','Tiếp tục')});
+  ok.onclick=()=>{if(c.value.trim())send('/api/bambu/code',{code:c.value.trim()})};
+  slot.replaceChildren(E('div',{className:'pf'},...fc,E('div',{className:'two'},E('button',{type:'button',textContent:L('Cancel','Huỷ'),onclick:signin}),ok)))}
+ async function printers(){await bbLoad();desc.textContent=L('Signed in as ','Đã đăng nhập: ')+BB.mail+L('. Choose the printer the Sticky shows.','. Chọn máy in hiển thị trên Sticky.');
+  let P;try{P=await(await api('/api/bambu/printers')).json()}catch(e){P={r:'err'}}
+  if(P.r!=='ok'){slot.replaceChildren();if(P.r==='out')return signin();return fail(L('Couldn\'t get your printers.','Không lấy được danh sách máy in.'))}
+  if(!P.printers.length)return slot.replaceChildren(E('p',{className:'sd',textContent:L('No printers on this account.','Tài khoản này chưa có máy in.')}));
+  let pick=P.printers.find(x=>x.sn===P.sn)||P.printers[0];
+  const g=E('div',{className:'g'}),save=E('button',{type:'button',className:'k',textContent:L('Save','Lưu')});
+  const draw=()=>g.replaceChildren(...P.printers.map(x=>{const b=E('button',{className:'r'},E('span',{className:'n'},E('b',{textContent:x.name}),
+   E('small',{textContent:(x.model?x.model+' · ':'')+(x.online?L('online','trực tuyến'):L('offline','ngoại tuyến'))})),E('span',{className:'ch',textContent:x===pick?'✓':''}));b.onclick=()=>{pick=x;draw()};return b}));
+  draw();
+  save.onclick=async()=>{try{const r=await api('/api/bambu/printer',{sn:pick.sn,name:pick.name});if(!r.ok)throw 0}catch(e){return alertBox(L('Couldn\'t save','Không lưu được'))}await bbLoad();saved()};
+  slot.replaceChildren(g,E('div',{className:'two',style:'margin-top:12px'},E('button',{type:'button',textContent:L('Cancel','Huỷ'),onclick:()=>BB.sn?saved():history.back()}),save))}
+ function saved(){desc.textContent=L('Signed in as ','Đã đăng nhập: ')+BB.mail+L('. The pencil changes the printer; the bin signs out.','. Bút chì để đổi máy in; thùng rác để đăng xuất.');
+  const ed=E('button',{className:'ib',ariaLabel:L('Change printer','Đổi máy in')},H(svg(20,'<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>')));
+  const del=E('button',{className:'ib',ariaLabel:L('Sign out','Đăng xuất')},H(svg(20,'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')));
+  ed.onclick=printers;
+  del.onclick=()=>alertBox(L('Sign out of Bambu Lab?','Đăng xuất Bambu Lab?'),L('The Sticky forgets the sign-in and the printer.','Sticky sẽ quên đăng nhập và máy in.'),L('Sign out','Đăng xuất'),async()=>{try{await api('/api/bambu/out',{x:1})}catch(e){}await bbLoad();signin()});
+  slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:BB.name}),ed,del))}
+ if(!BB.signed)signin();else if(!BB.sn)printers();else saved()}
 let A={};
 async function aiLoad(){try{A=await(await api('/api/ai')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
 const SVC={stt:()=>L('Speech-to-text','Giọng nói thành chữ'),nai:()=>L('AI for notes & to-dos','AI cho ghi chú & việc cần làm')};
@@ -1051,7 +1094,11 @@ inline bool net_begin() {
   g_web.on("/", HTTP_GET, [] {
     if (!web_ok()) return;
     g_web.sendHeader("Cache-Control", "no-store");  // a new firmware's page shows on the next reload
-    g_web.send_P(200, "text/html; charset=utf-8", PAGE);
+    // In 2 KB pieces: one ~73 KB write sent the headers and then nothing (the page grew past 70 KB with Bambu Lab).
+    const size_t n = sizeof PAGE - 1;
+    g_web.setContentLength(n);
+    g_web.send(200, "text/html; charset=utf-8", "");
+    for (size_t off = 0; off < n; off += 2048) g_web.sendContent_P(PAGE + off, min(n - off, size_t(2048)));
   });
   g_web.on("/font/r.woff", HTTP_GET, [] { font_send(WEBFONT_R, sizeof WEBFONT_R); });
   g_web.on("/font/b.woff", HTTP_GET, [] { font_send(WEBFONT_B, sizeof WEBFONT_B); });

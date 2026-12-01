@@ -43,30 +43,66 @@ FONTS = {
     "X28": ("ExtraBold", 28, "0123456789.,-°%CF "),
     "X48": ("ExtraBold", 48, "0123456789-°CF "),
     "X120": ("ExtraBold", 120, "0123456789:- "),
-    "X64": ("ExtraBold", 64, "0123456789:"),
+    "X64": ("ExtraBold", 64, "0123456789:%-"),  # % : Bambu Lab horizontal
     "X42": ("ExtraBold", 42, "0123456789.HeySticky-Setup"),  # 04j address box
     "X40": ("ExtraBold", 40, TEXT),  # titles (02f/03f, 02i/03h, 01e/01f): full set, a subset kept dropping letters
+    "X88": ("ExtraBold", 88, "0123456789%-"),  # Bambu Lab percent
+    "B22": ("Bold", 22, TEXT),  # Bambu Lab status pill
     "I25": ("Italic", 25, "Title Start typing… or hold ● to speak and let AI write it."
                           "Tiêu đề Bắt đầu gõ… hoặc giữ ● để nói và để AI viết."),  # placeholders only
 }
 
 
+SS = 4  # supersampling: glyphs are drawn at 4x and averaged down, so the font's own (uneven) hinting can't decide stroke widths
+SHIFTS = range(SS)  # sub-pixel offsets tried per glyph, in 1/4 px
+STEM_REF = "lIhnmudbpLPBEFHKNRT"  # glyphs whose left stroke is a plain vertical stem
+
+
+def raster(font, ch, shift):
+    """Glyph ch from the 4x font, `shift`/4 px right, averaged to 1x and thresholded: (bitmap, x0, y0, w, h) from the origin."""
+    x0, y0, x1, y1 = font.getbbox(ch, anchor="ls")
+    k = (max(-x0, 0) + SS - 1) // SS + 1  # the origin sits k whole pixels in (room for ink left of it), plus the shift
+    base = (max(-y0, 0) + SS - 1) // SS * SS  # baseline on a whole 1x row
+    big = Image.new("L", (((k * SS + shift + x1) // SS + 2) * SS, ((base + max(y1, 0)) // SS + 2) * SS), 0)
+    ImageDraw.Draw(big).text((k * SS + shift, base), ch, font=font, fill=255, anchor="ls")
+    # 1-bit panel: the library maps any non-black pixel to white, so anti-aliased edges
+    # would vanish and thin the strokes. Pre-threshold at 50% coverage instead.
+    img = big.reduce(SS).point(lambda a: 255 if a >= INK_THRESHOLD else 0)
+    box = img.getbbox()
+    if not box:
+        return img.crop((0, 0, 1, 1)), 0, 0, 0, 0
+    l, t, r, b = box
+    return img.crop(box), l - k, t - base // SS, r - l, b - t
+
+
+def stem(img):
+    """Left stroke widths at 50, 70 and 90 % of the glyph's height (rows with ink only)."""
+    out = []
+    for f in (0.5, 0.7, 0.9):
+        y = min(int(img.height * f), img.height - 1)
+        row = "".join("1" if img.getpixel((x, y)) else "0" for x in range(img.width)).lstrip("0")
+        if row:
+            out.append(len(row) - len(row.lstrip("1")))
+    return out
+
+
 def vlw(style, size, chars):
     font = ImageFont.truetype(str(ROOT / "fonts" / f"JetBrainsMono-{style}.ttf"), size)
+    big = ImageFont.truetype(str(ROOT / "fonts" / f"JetBrainsMono-{style}.ttf"), size * SS)
     ascent, descent = font.getmetrics()
     space_adv = round(font.getlength(" "))
+    # The stem width this font should have: the most common one over plain stems at every offset.
+    # Each glyph is then nudged (0 to 3/4 px) so its strokes get that width: drawn at whatever sub-pixel
+    # phase the outline lands on, an "L" came out a pixel wider or thinner than its neighbours.
+    widths = [w for c in STEM_REF for sh in SHIFTS for w in stem(raster(big, c, sh)[0])]
+    target = max(set(widths), key=widths.count)
     records, bitmaps = [], []
     for ch in sorted(set(chars), key=ord):
-        if ch == " ":
+        if ch == " ":
             records.append(struct.pack(">7i", ord(ch), 0, 0, space_adv, 0, 0, 0))
             continue
-        x0, y0, x1, y1 = font.getbbox(ch, anchor="ls")
-        w, h = x1 - x0, y1 - y0
-        img = Image.new("L", (max(w, 1), max(h, 1)), 0)
-        ImageDraw.Draw(img).text((-x0, -y0), ch, font=font, fill=255, anchor="ls")
-        # 1-bit panel: the library maps any non-black pixel to white, so anti-aliased edges
-        # would vanish and thin the strokes. Pre-threshold at 50% coverage instead.
-        img = img.point(lambda a: 255 if a >= INK_THRESHOLD else 0)
+        best = min(SHIFTS, key=lambda sh: (sum(abs(w - target) for w in stem(raster(big, ch, sh)[0])), sh))
+        img, x0, y0, w, h = raster(big, ch, best)
         adv = round(font.getlength(ch))
         assert w <= 255 and h <= 255 and adv <= 255 and -128 <= x0 <= 127, (ch, w, h, adv, x0)
         records.append(struct.pack(">7i", ord(ch), h, w, adv, -y0, x0, 0))
