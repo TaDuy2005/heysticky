@@ -773,7 +773,9 @@ function bugView(){
   x.onclick=async()=>{x.disabled=true;let d=null;try{const r=await api('/api/report',{via});if(r.ok)d=await r.json()}catch(e){}x.disabled=false;
    if(!d)return alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));if(via==='mail'||!window.open(d.url,'_blank'))location.href=d.url};return x};
  $('v-bug').replaceChildren(E('p',{style:'margin:0 0 22px',textContent:L('Tell the AI on your Sticky: hold the top button and say what went wrong.','Nói với AI trên Sticky: giữ nút trên cùng và nói lỗi gặp phải.')}),
-  b(L('Report on GitHub','Báo lỗi trên GitHub'),'gh'),b(L('Report by email','Báo lỗi qua email'),'mail'))}
+  b(L('Report on GitHub','Báo lỗi trên GitHub'),'gh'),b(L('Report by email','Báo lỗi qua email'),'mail'),
+  E('p',{className:'note',style:'margin:16px 0 0'},L('To attach the crash log: ','Đính kèm nhật ký sự cố: '),
+   E('a',{href:'/api/log',download:'heysticky-log.txt',textContent:L('Download log','Tải nhật ký')})))}
 load();counts();setInterval(load,1500);
 </script></body></html>)HTML";
 
@@ -928,6 +930,7 @@ inline void api_font_part() {
     g_upOk = web_local() && g_sdOk && font_name_ok(name) && font_slot_ok(slot);
     if (g_upOk) { SD.mkdir("/fonts"); SD.mkdir("/fonts/" + name); g_upFile = SD.open(tmp, FILE_WRITE); g_upOk = bool(g_upFile); }
   } else if (u.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();  // loop watchdog (diag.h): a long upload is not a freeze
     g_upN += u.currentSize;
     if (g_upOk) g_upOk = g_upN <= FONT_FILE_MAX && g_upFile.write(u.buf, u.currentSize) == u.currentSize;
   } else {  // END or ABORTED

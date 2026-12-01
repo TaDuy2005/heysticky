@@ -335,6 +335,8 @@ inline void draw_websetup(bool loading = false) {  // loading: toggle already On
 // ---------- 04p-04t Report a bug (report.h) ----------
 inline Report g_bug;         // the report being made: a new ID per draft, the AI's title ("" when written on the phone)
 inline String g_bugBody;     // the AI's text
+inline String g_lastCrash;   // the newest /logs/crash.txt line, "" if none (diag.h)
+inline String diag_now(bool full);  // diag.h: what a report carries now
 
 inline void bug_draft(const String &title = "", const String &body = "") {
   g_bug = {report_id(esp_random()), title};
@@ -358,6 +360,13 @@ inline void draw_bugnew() {
     ui_wrap(F_R25, sub[i], 64, y + 72, i ? 320 : 352, 33, 2);
     if (i) ui_icon(ICON_CHEV, 394, y + 67);
   }
+  if (g_lastCrash.isEmpty()) return;  // "Last crash: 2 h ago." / "It's added to your report."
+  const int64_t s = int64_t(time(nullptr)) - crash_word(g_lastCrash, 0).toInt();
+  const bool known = crash_word(g_lastCrash, 0).toInt() > 1700000000 && s >= 0;
+  const String ago = s < 3600 ? String(max<int64_t>(1, s / 60)) + TR(" min", " phút") : s < 172800 ? String(int(s / 3600)) + TR(" h", " giờ")
+                                                                                     : String(int(s / 86400)) + TR(" days", " ngày");
+  ui_text(F_R20, known ? TR("Last crash: ", "Sự cố gần nhất: ") + ago + TR(" ago.", " trước.") : TR("A crash was logged.", "Đã ghi một sự cố."), 40, 668, 26);
+  ui_text(F_R20, TR("It’s added to your report.", "Đã kèm trong báo cáo."), 40, 694, 26);
 }
 
 // 04p GitHub / 04q Email: the link as a 260 px QR, the report ID, Done.
@@ -367,7 +376,7 @@ inline void draw_bugqr(bool mail) {
   ui_topbar(mail ? "Email" : "GitHub", "");
   ui_text(F_B25, mail ? TR("Scan to report by email", "Quét để báo lỗi qua email") : TR("Scan to report on GitHub", "Quét để báo lỗi trên GitHub"),
           W / 2, 130, 33, AL_CENTER);
-  ws_qr(mail ? report_mail_url(g_bug, g_bugBody, g_vi) : report_gh_url(g_bug, g_bugBody, g_vi), 175, 260, 244, 25);
+  ws_qr(report_qr_url(g_bug, g_bugBody, g_vi, mail, diag_now(false)), 175, 260, 244, 25);
   if (mail) {
     ui_text(F_R25, REPORT_MAIL, W / 2, 455, 33, AL_CENTER);
     ui_wrap(F_R25, TR("Your mail app opens with the report filled in. Tap Send.",

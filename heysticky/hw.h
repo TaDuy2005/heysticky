@@ -2,6 +2,7 @@
 // Raw I2C, no extra libraries.
 #pragma once
 #include <Arduino.h>
+#include <esp_task_wdt.h>  // loop watchdog (diag.h), fed by long jobs
 #include <Wire.h>
 #include <time.h>
 #include <sys/time.h>

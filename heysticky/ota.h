@@ -63,6 +63,7 @@ inline void ota_install(void (*shown)()) {
   got = size = 0;
   t0 = millis();
   httpUpdate.onProgress([shown](int cur, int total) {
+    esp_task_wdt_reset();  // loop watchdog (diag.h): the download takes minutes
     got = cur, size = total;
     const int p = total > 0 ? int(cur * 10LL / total) * 10 : 0;
     if (p != g_otaPct) {

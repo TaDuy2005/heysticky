@@ -68,6 +68,33 @@ int main() {
   assert(report_gh_url({"HS-7K2P", title40}, body300, false).length() < 586);
   assert(report_mail_url({"HS-7K2P", title40}, body300, false).length() < 586);
 
+  // crash and memory log
+  assert(diag_dur(20) == "20s" && diag_dur(45 * 60) == "45m" && diag_dur(3 * 3600 + 12 * 60) == "3h12m" && diag_dur(2 * 86400 + 3 * 3600) == "2d3h");
+  Crash c;
+  c.at = 1764570000, c.ver = "1.3.1", c.why = "StoreProhibited", c.scr = "home", c.up = 3 * 3600 + 12 * 60, c.pc = 0x4203823e;
+  c.bt[0] = 0x4203823e, c.bt[1] = 0x420c531a, c.btN = 2, c.heapK = 41, c.minK = 22, c.blkK = 18, c.psramK = 6100;
+  const String line = crash_line(c);
+  assert(line == "1764570000 1.3.1 StoreProhibited home up 3h12m pc 4203823e bt 4203823e 420c531a heap 41K min 22K blk 18K psram 6100K");
+  Crash bo;  // brownout: no code address, no clock
+  bo.ver = "1.3.1", bo.why = "brownout", bo.scr = "bambu", bo.up = 59;
+  assert(crash_line(bo) == "0 1.3.1 brownout bambu up 59s heap 0K min 0K blk 0K psram 0K");
+  assert(crash_word(line, 2) == "StoreProhibited" && crash_after(line, "pc") == "4203823e" && crash_after(crash_line(bo), "pc") == "");
+  String f;
+  for (int i = 0; i < 25; i++) f = crash_keep(f, "l" + String(i));
+  assert(f.startsWith("l5\n") && f.endsWith("l24\n") && crash_last(f) == "l24" && crash_last("") == "");
+  assert(crash_ago(line, 1764570000 + 7200) == "2h00m" && crash_ago(crash_line(bo), 1764570000) == "");
+  const String sh = diag_text(c.up, 41, 22, 18, 6100, line, 1764570000 + 7200, false);
+  assert(sh == "Diag " + V + " up 3h12m heap 41K blk 18K\nLast crash 2h00m ago StoreProhibited home pc 4203823e");
+  assert(diag_text(c.up, 41, 22, 18, 6100, "", 0, true) == "Diag " + V + " up 3h12m heap 41K min 22K blk 18K psram 6100K");
+  assert(diag_text(60, 41, 22, 18, 6100, line, 0, true).endsWith("\nLast crash 1.3.1 StoreProhibited home up 3h12m pc 4203823e bt 4203823e 420c531a heap 41K min 22K blk 18K psram 6100K"));
+  // the Sticky's QR still holds a full AI report plus the short diagnostics (a long uptime, a crash with a long reason)
+  const String worst = diag_text(9 * 86400, 999, 999, 999, 9999, "1764570000 1.3.1 InstrFetchProhibited bugreview up 1d pc 4203823e", 1764570000 + 9 * 86400, false);
+  const Report full{"HS-7K2P", title40};
+  assert(report_qr_url(full, body300, false, false, worst) == report_gh_url(full, body300, false, worst));  // GitHub: all of it fits
+  assert(report_qr_url(full, body300, false, true, worst) == report_mail_url(full, body300, false));       // email: none fits
+  assert(report_qr_url({"HS-7K2P", ""}, "", true, true, worst).length() <= REPORT_QR_MAX);
+  assert(report_qr_url({"HS-7K2P", ""}, "", false, false, worst).indexOf("Last+crash") > 0);  // a blank report has room
+
   // AI bug report: bug / unclear, the prompt switches and the transcript goes alone
   AiResult a = ai_parse("```json\n{\"type\":\"bug\",\"title\":\"Clock stops in sleep\",\"body\":\"After an hour asleep\\nthe clock stays.\"}\n```");
   assert(a.kind == AI_BUG && a.note.title == "Clock stops in sleep" && a.note.body == "After an hour asleep the clock stays.");

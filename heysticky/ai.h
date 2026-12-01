@@ -135,6 +135,7 @@ inline void api_ai_test() {
         return ai_post(u + "/chat/completions", k, "application/json", (const uint8_t *)body.c_str(), body.length(), out);
       };
       code = chat(r, reply);
+      esp_task_wdt_reset();  // loop watchdog (diag.h): the retry below is a second request of up to 30 s
       if (r.on && r.zdr && code > 0 && code != 200 && code != 401 && code != 403) {
         r.zdr = false;
         String again;

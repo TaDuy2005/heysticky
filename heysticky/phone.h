@@ -187,6 +187,7 @@ inline void api_book_part() {
     g_bookOk = web_local() && (g_sdOk || sd_mount()) && book_name_ok(name);
     if (g_bookOk) { SD.mkdir(BOOKS_DIR); SD.mkdir(READER_DIR); g_bookUp = SD.open(part, FILE_WRITE); g_bookOk = bool(g_bookUp); }
   } else if (u.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();  // loop watchdog (diag.h): a long upload is not a freeze
     g_bookN += u.currentSize;
     if (g_bookOk) g_bookOk = g_bookN <= BOOK_MAX && g_bookUp.write(u.buf, u.currentSize) == u.currentSize;
   } else {  // END or ABORTED
@@ -248,6 +249,7 @@ inline void api_rfont_part() {
     g_rfOk = web_local() && (g_sdOk || sd_mount()) && cpfont_name(name, fam, size);
     if (g_rfOk) { SD.mkdir(READER_DIR); g_rfUp = SD.open(part, FILE_WRITE); g_rfOk = bool(g_rfUp); }
   } else if (u.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();  // loop watchdog (diag.h): a long upload is not a freeze
     for (size_t i = 0; i < u.currentSize && g_rfN + i < sizeof(g_rfHead); i++) g_rfHead[g_rfN + i] = u.buf[i];
     g_rfN += u.currentSize;
     if (g_rfOk) g_rfOk = g_rfN <= CPFONT_MAX && g_rfUp.write(u.buf, u.currentSize) == u.currentSize;
@@ -313,8 +315,16 @@ inline void api_report() {
   const Report r{report_id(esp_random()), ""};  // not g_bug: the Sticky may be showing its own draft
   JsonDocument d;
   d["id"] = r.id;
-  d["url"] = g_web.arg("via") == "mail" ? report_mail_url(r, "", g_vi) : report_gh_url(r, "", g_vi);
+  const String diag = diag_now(true);
+  d["url"] = g_web.arg("via") == "mail" ? report_mail_url(r, "", g_vi, diag) : report_gh_url(r, "", g_vi, diag);
   phone_json(d);
+}
+
+// 06u Download log: diag_file() as heysticky-log.txt.
+inline void api_log() {
+  if (!web_ok()) return;
+  g_web.sendHeader("Content-Disposition", "attachment; filename=\"heysticky-log.txt\"");
+  g_web.send(200, "text/plain; charset=utf-8", diag_file());
 }
 
 inline void phone_begin() {
@@ -334,6 +344,7 @@ inline void phone_begin() {
   g_web.on("/api/rfont_del", HTTP_POST, api_rfont_del);
   g_web.on("/api/rfont_use", HTTP_POST, api_rfont_use);
   g_web.on("/api/report", HTTP_POST, api_report);
+  g_web.on("/api/log", HTTP_GET, api_log);
   bambu_routes();
 }
 
