@@ -19,6 +19,7 @@ constexpr uint32_t BB_PUSHALL_MS = 5UL * 60 * 1000;   // ask for the full status
 constexpr uint32_t BB_SILENT_MS = 6UL * 60 * 1000;    // nothing for this long after asking = offline
 constexpr int BB_PIC = 168, BB_PIC_H = 140;            // picture sizes: portrait, horizontal (Figma 09)
 constexpr size_t BB_PIC_MAX = 3 * 1024 * 1024;         // largest plate picture downloaded
+constexpr int BB_PAPER = 245;                          // calibration knob: grays this light or lighter print as paper
 
 inline BambuState g_bb;                  // guarded by g_bbLock (the MQTT task writes it)
 inline SemaphoreHandle_t g_bbLock = nullptr;
@@ -312,10 +313,21 @@ inline uint8_t *bb_dither(const BbPic &b) {
   uint8_t *bits = static_cast<uint8_t *>(ps_calloc(row * n, 1));
   bool ok = rgb && idx && bits;
   if (ok) {
-    for (int i = 0; i < n * n; i++) rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = b.cnt[i] ? b.sum[i] / b.cnt[i] : 255;
-    ok = SeeedDither::dither_image(rgb, n, n, SeeedDither::PAL_BW, SeeedDither::DITHER_ATKINSON, 1.0f, false, idx);
+    // Plate renders are light (white filament, pale grey plate): stretch the model's darkest..BB_PAPER grays over the
+    // full range so it keeps its shading; paper stays white.
+    int lo = 255;
+    for (int i = 0; i < n * n; i++) if (b.cnt[i]) lo = min<int>(lo, b.sum[i] / b.cnt[i]);
+    for (int i = 0; i < n * n; i++) {
+      const int g = b.cnt[i] ? b.sum[i] / b.cnt[i] : 255;
+      const int v = g >= BB_PAPER || lo >= BB_PAPER ? 255 : (g - lo) * 255 / (BB_PAPER - lo);
+      rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = uint8_t(v);
+    }
+    ok = SeeedDither::dither_image(rgb, n, n, SeeedDither::PAL_BW, SeeedDither::DITHER_FS, 1.0f, false, idx);
+    Serial.printf("[bambu] picture %dpx: darkest gray %d\n", n, lo);
   }
-  if (ok) for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if (idx[y * n + x] == 0) bits[y * row + x / 8] |= 0x80 >> (x % 8);
+  int ink = 0;
+  if (ok) for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if (idx[y * n + x] == 0) { bits[y * row + x / 8] |= 0x80 >> (x % 8); ink++; }
+  if (ok) Serial.printf("[bambu] picture %dpx: %d%% ink\n", n, ink * 100 / (n * n));
   free(rgb);
   free(idx);
   if (!ok) { free(bits); return nullptr; }

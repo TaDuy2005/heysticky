@@ -57,6 +57,7 @@ inline void bb_bar(int x, int y, int w, int h, int pct, int stroke) {
   ui_card(x, y, w, h, h / 2, stroke);
   const int f = w * constrain(pct, 0, 100) / 100;
   if (f <= 0) return;
+  if (f >= w - h / 2) { display.fillRoundRect(x, y, f, h, h / 2, INK); return; }  // full (or nearly): round both ends
   display.fillRoundRect(x, y, min(f, h), h, h / 2, INK);
   if (f > h / 2) display.fillRect(x + h / 2, y, f - h / 2, h, INK);
 }

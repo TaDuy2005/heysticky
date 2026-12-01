@@ -892,14 +892,22 @@ constexpr int EDGE_SWIPE = 100;  // ...and must travel this far up
 
 // Touch events come from the touch task's queue, so taps made during a refresh are not lost.
 // DOWN acts on keys; UP (with the DOWN position) acts on taps, swipes and buttons.
+// Touch comes in portrait coordinates; the horizontal Bambu Lab screen (rotation 0 or 2) turns them its way.
+inline void touch_turn(int16_t &x, int16_t &y) {
+  const int16_t px = x, py = y;
+  if (display.getRotation() == 0) { x = H - 1 - py; y = px; }
+  else if (display.getRotation() == 2) { x = py; y = W - 1 - px; }
+}
+
 inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
+  if (display.getRotation() != 1) { touch_turn(x0, y0); touch_turn(x1, y1); }
   const int dx = x1 - x0;
   const bool swipe = abs(dx) > 80 && abs(dx) > abs(y1 - y0);
-  if (y0 >= EDGE_Y && y0 - y1 >= EDGE_SWIPE) { hw_beep(); go_home(); return; }  // swipe up from the bottom edge
+  if (y0 >= display.height() - (H - EDGE_Y) && y0 - y1 >= EDGE_SWIPE) { hw_beep(); go_home(); return; }  // swipe up from the bottom edge
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
   if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
-                settings_screen(g_screen) || reader_screen(g_screen))) {
+                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || settings_screen(g_screen) || reader_screen(g_screen))) {
     if (dx > 0) back();
     else if (g_screen == SCR_HOME) go(SCR_APPS);
     return;
