@@ -36,5 +36,9 @@ inline Font F_X64 = {X64_vlw, 66, 20};
 inline Font F_X42 = {X42_vlw, 43, 13};
 #include "X40.h"
 inline Font F_X40 = {X40_vlw, 41, 12};
+#include "X88.h"
+inline Font F_X88 = {X88_vlw, 90, 27};
+#include "B22.h"
+inline Font F_B22 = {B22_vlw, 23, 7};
 #include "I25.h"
 inline Font F_I25 = {I25_vlw, 26, 8};

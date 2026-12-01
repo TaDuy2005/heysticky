@@ -334,6 +334,7 @@ inline void phone_begin() {
   g_web.on("/api/rfont_del", HTTP_POST, api_rfont_del);
   g_web.on("/api/rfont_use", HTTP_POST, api_rfont_use);
   g_web.on("/api/report", HTTP_POST, api_report);
+  bambu_routes();
 }
 
 // The Sticky shows what the phone changed: a list (or Home's Today count) redraws; a task or note screen,

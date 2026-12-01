@@ -122,6 +122,31 @@ inline bool hw_rtc_to_clock() {
   return true;
 }
 
+// ---------- LSM6DS3TR-C IMU (Wire1, 0x6A): which way is up, for the Bambu Lab screen ----------
+// Accelerometer only, 26 Hz low-power, gyro off (from the paused feature/raise-to-wake branch).
+constexpr uint8_t IMU_ADDR = 0x6A;
+inline bool g_imuOk = false;
+
+inline bool imu_w(uint8_t reg, uint8_t v) { return i2c_write(Wire1, IMU_ADDR, reg, &v, 1); }
+
+// Raw acceleration x, y, z: gravity's direction when still (0.061 mg per count at +-2 g).
+inline bool hw_imu_read(int16_t a[3]) {
+  uint8_t r[6];
+  if (!g_imuOk || !i2c_read(Wire1, IMU_ADDR, 0x28, false, r, 6)) return false;  // OUTX_L_XL..
+  for (int i = 0; i < 3; i++) a[i] = int16_t(r[2 * i] | r[2 * i + 1] << 8);
+  return true;
+}
+
+inline bool hw_imu_begin() {
+  uint8_t id = 0;
+  if (!i2c_read(Wire1, IMU_ADDR, 0x0F, false, &id, 1) || id != 0x6A) return false;  // WHO_AM_I
+  g_imuOk = imu_w(0x12, 0x04) &&  // CTRL3_C: register auto-increment
+            imu_w(0x10, 0x20) &&  // CTRL1_XL: 26 Hz, +-2 g
+            imu_w(0x11, 0x00) &&  // CTRL2_G: gyro off
+            imu_w(0x15, 0x10);    // CTRL6_C: accelerometer low-power mode
+  return g_imuOk;
+}
+
 // ---------- touch (GT911 on Wire) ----------
 inline uint8_t g_tp_addr = 0;
 inline uint16_t g_tp_maxX = 0, g_tp_maxY = 0;
@@ -261,6 +286,7 @@ inline void hw_begin() {
   hw_buttons_begin();
   Wire1.begin(PIN_SENS_SDA, PIN_SENS_SCL, 100000);
   Serial.println(hw_rtc_to_clock() ? "[rtc] clock set from the RTC" : "[rtc] no valid time in the RTC");
+  Serial.println(hw_imu_begin() ? "[imu] ready" : "[imu] LSM6DS3TR-C not found");
   if (!hw_touch_begin()) Serial.println("[touch] GT911 not found on 0x5D/0x14");
   // Wire (touch) is used only by this task from here on; Wire1 (sensors) stays on the main loop.
   g_touchQ = xQueueCreate(32, sizeof(TouchEv));
