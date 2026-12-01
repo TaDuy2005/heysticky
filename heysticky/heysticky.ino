@@ -7,12 +7,14 @@ Seeed_GFX display(Seeed_Product::reTerminal_Sticky);
 
 #include "screens.h"
 #include "power.h"
+#include "diag.h"
 #include "phone.h"
 
 extern "C" bool verifyRollbackLater() { return true; }  // a new OTA image confirms itself at the end of setup()
 
 void setup() {
   Serial.begin(115200);
+  diag_begin();  // before anything that can crash: keeps what the black box holds about the last restart
   power_on_check();  // before anything slow: a start by the button needs the top button held 2 s
   while (!Serial && millis() < 3000) delay(10);
   Serial.printf("[power] reset %d, wake %d\n", esp_reset_reason(), esp_sleep_get_wakeup_cause());
@@ -27,16 +29,19 @@ void setup() {
   display.fillScreen(TFT_WHITE);  // clear any ghost of the previous image before the first draw
   display.refresh();
   todo_load();  // after display.begin(): the card shares the panel's SPI bus
+  diag_log();   // a crash before this restart -> /logs/crash.txt
   font_apply(cfg_get("font"));  // user font from the card; built-in if it is missing
   const bool joined = net_begin();
   phone_begin();  // To-do / Notes on the phone page
   show(joined ? SCR_HOME : SCR_WEBSETUP);  // Wi-Fi joins in the background; no saved network -> hotspot + 04j
   ota_mark_good();  // display, touch and SD came up: keep this image (no rollback)
+  diag_wdt_begin();  // from here a frozen loop restarts and is logged
 }
 
 void loop() {
   static uint32_t batLog = 0;  // battery state on serial every minute
   if (millis() - batLog > 60000 || !batLog) { batLog = millis() | 1; hw_battery_log(); if (g_sleepReport.length()) Serial.println(g_sleepReport); }
+  diag_loop();
   net_loop();
   if (ota_loop() && g_screen == SCR_UPDATE) g_redraw = true;
   screens_loop();

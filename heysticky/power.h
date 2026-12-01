@@ -53,6 +53,7 @@ inline void sleep_sync() {
   uint32_t wxDone = 0;
   while (millis() - t0 < SYNC_TIMEOUT_MS && !(wxDone && (synced || millis() - wxDone > 3000)) && !top_pressed()) {
     if (!wxDone && g_wx.at != wxAt) wxDone = millis();
+    esp_task_wdt_reset();
     net_loop();
     if (!asked && WiFi.status() == WL_CONNECTED && g_utc_off != LONG_MIN) {
       sntp_get_sync_status();  // clear an old "completed"
@@ -165,7 +166,9 @@ inline void power_sleep() {
     Serial.printf("[sleep] tick %s\n", g_shown.clock.c_str());
     Serial.flush();
     esp_sleep_enable_timer_wakeup(us_to_next_minute());
+    esp_task_wdt_reset();
     esp_light_sleep_start();
+    esp_task_wdt_reset();  // loop watchdog (diag.h): asleep for hours inside one loop pass
     hw_rtc_to_clock();
   }
   gpio_wakeup_disable(gpio_num_t(PIN_BTN_TOP));
