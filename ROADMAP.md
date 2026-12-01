@@ -194,6 +194,15 @@ the Sticky directly, next to Wi-Fi.
 Ideas being weighed. None of them is promised.
 
 - **Repeat tasks** (2026-11-20) and other to-do extras.
+- **Downloadable integrations** (2026-12-01). Every Sticky comes with To-do, Notes, Settings and Reader (plus Home,
+  AI voice and updates, which they rely on). Bambu Lab Monitor, Home Assistant and later integrations become apps you
+  install or delete from a list, like an app store, so a Sticky only runs what its owner uses. The chip can't load
+  separately built code, so an install downloads the whole firmware built with the chosen apps (3–4 MB, about a
+  minute, then a restart), picked from one release file per combination. *Alternative:* script apps (a script
+  engine of about 300 KB in the firmware, each app a few KB on the card, no restart), worth it only if other people
+  write apps; heavy work like Bambu's MQTT over TLS and plate pictures stays in the firmware either way.
+  *Open:* the release files double with each app (2 now, 4 with Home Assistant, 8 with a third); whether Delete also
+  erases the app's data. Size is not urgent: the firmware is 4.3 MB of an 8 MB slot.
 - **My reports** (2026-11-26), taken out of Report a bug for now. The Sticky (04u) and the phone page (06v) listed
   each report and followed its GitHub issue through GitHub's issue search: Waiting, Open, Fixed, Won't fix. A
   report not on GitHub within an hour (cancelled, never sent) dropped off; email reports can't be seen, so they
@@ -215,7 +224,6 @@ Ideas being weighed. None of them is promised.
   Sticky sends the WAV as base64 in one request (`input_audio` in `/chat/completions`), converting it while
   sending so PSRAM holds no second copy. The sorting step works already: set the AI URL on the phone page to
   `https://generativelanguage.googleapis.com/v1beta/openai`.
-- **Lock rotate:** keeps the Bambu Lab screen portrait; off, it turns with the IMU.
 
 ## Imporve Battery Usage
 
