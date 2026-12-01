@@ -27,7 +27,7 @@ inline AiCfg ai_cfg() {  // an empty AI URL or key means the speech-to-text one
   if (c.model.isEmpty()) c.key = "";  // AI not added on 06h2 (or deleted): 05d "AI key missing"
   c.sttRoute = {is_openrouter(c.sttUrl), "", cfg_get("stt_order")};
   const String order = cfg_get("ai_order");  // 06h2 Advanced: a Provider list wins over Mode
-  c.route = {is_openrouter(c.url), order.isEmpty() ? cfg_get("ai_sort") : String(), order};
+  c.route = {is_openrouter(c.url), order.isEmpty() ? cfg_get("ai_sort") : String(), order, cfg_get("ai_zdr", "1") != "0"};
   c.plain = cfg_get("ai_plain") == "1";
   if (g_sdOk && !c.plain && cfg_get("ai_instr", "1") == "1") {  // 06h Note instructions toggle
     File f = SD.open(NOTE_INSTR_PATH);
@@ -87,6 +87,8 @@ inline int ai_sort(const AiCfg &c, const String &transcript, const String &now, 
 // ---------- 06h1/06h2 Save: test one service with a tiny request; save it only on a 200 ----------
 // Runs inside the web handler, so the page waits on "Testing…" (up to AI_TIMEOUT_MS).
 // Reply: {"code": HTTP status or < 0, "msg": the service's error text} or {"why": "stt"|"wifi"} when nothing was sent.
+// 06h2 with ZDR on (zdr != "0") and OpenRouter refusing: one more test without ZDR; if that answers, "nozdr": true
+// (06h5: the model has no zero-retention host). Nothing is saved then.
 inline void api_ai_test() {
   if (!web_ok()) return;
   const bool stt = g_web.arg("svc") == "stt";
@@ -100,7 +102,8 @@ inline void api_ai_test() {
   String u = url, k = key.length() ? key : cfg_get(stt ? "stt_key" : "ai_key");  // empty key field = keep the saved one
   if (!stt && u.isEmpty()) u = cfg_get("stt_url", AI_URL_DEF);  // the AI's empty URL / key = speech-to-text's
   if (!stt && k.isEmpty()) k = cfg_get("stt_key");
-  const Route r = stt ? Route{is_openrouter(u), "", order} : Route{is_openrouter(u), order.isEmpty() ? sort : String(), order};
+  const bool zdr = stt || g_web.arg("zdr") != "0";  // speech-to-text always asks for zero retention
+  Route r = stt ? Route{is_openrouter(u), "", order} : Route{is_openrouter(u), order.isEmpty() ? sort : String(), order, zdr};
   JsonDocument d;
   if (k.isEmpty()) d["why"] = "stt";
   else if (WiFi.status() != WL_CONNECTED) d["why"] = "wifi";
@@ -120,15 +123,23 @@ inline void api_ai_test() {
       code = ai_post(u + "/audio/transcriptions", k, "multipart/form-data; boundary=" + b, buf, n, reply);
       free(buf);
     } else {
-      JsonDocument q;
-      q["model"] = model;
-      q["max_tokens"] = 16;
-      q["messages"][0]["role"] = "user";
-      q["messages"][0]["content"] = "Hi";
-      route_chat(q, r);
-      String body;
-      serializeJson(q, body);
-      code = ai_post(u + "/chat/completions", k, "application/json", (const uint8_t *)body.c_str(), body.length(), reply);
+      auto chat = [&](const Route &rt, String &out) {
+        JsonDocument q;
+        q["model"] = model;
+        q["max_tokens"] = 16;
+        q["messages"][0]["role"] = "user";
+        q["messages"][0]["content"] = "Hi";
+        route_chat(q, rt);
+        String body;
+        serializeJson(q, body);
+        return ai_post(u + "/chat/completions", k, "application/json", (const uint8_t *)body.c_str(), body.length(), out);
+      };
+      code = chat(r, reply);
+      if (r.on && r.zdr && code > 0 && code != 200 && code != 401 && code != 403) {
+        r.zdr = false;
+        String again;
+        if (chat(r, again) == 200) d["nozdr"] = true;
+      }
     }
     d["code"] = code;
     if (code == 200) {
@@ -137,7 +148,10 @@ inline void api_ai_test() {
       cfg_set((p + "model").c_str(), model);
       if (key.length()) cfg_set((p + "key").c_str(), key);
       cfg_set((p + "order").c_str(), order);
-      if (!stt) cfg_set("ai_sort", sort);
+      if (!stt) {
+        cfg_set("ai_sort", sort);
+        cfg_set("ai_zdr", zdr ? "1" : "0");
+      }
     } else {
       JsonDocument e;
       if (!deserializeJson(e, reply)) {

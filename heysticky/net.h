@@ -575,9 +575,13 @@ async function svcView(id){const v=$('v-'+id);v.replaceChildren();if(!await aiLo
  function form(){const inp={},f=(k,t,val,ph,pw,tip)=>{inp[k]=E('input',{id:'a-'+k,value:val||'',placeholder:ph||'',type:pw?'password':'text',autocomplete:'off',autocapitalize:'off',spellcheck:false,maxLength:k==='order'?100:200});
    return[lab('a-'+k,t,tip),inp[k]]};
   const save=E('button',{type:'button',className:'k',textContent:L('Save','Lưu')});
-  // OpenRouter only (hidden for other APIs), Figma 06h1 / 06h2: Advanced › = 06h2 Mode, then Provider (on = hosts tried first, Mode greyed)
-  const psw=E('input',{type:'checkbox',className:'sw',id:'a-psw',checked:!!A[p+'order']}),route=E('details',{className:'adv',open:!!A[p+'order']},E('summary',{textContent:L('Advanced','Nâng cao')}));
+  // OpenRouter only (hidden for other APIs), Figma 06h1 / 06h2: Advanced › = 06h2 ZDR and Mode, then Provider (on = hosts tried first, Mode greyed)
+  const psw=E('input',{type:'checkbox',className:'sw',id:'a-psw',checked:!!A[p+'order']}),zsw=E('input',{type:'checkbox',className:'sw',id:'a-zdr',checked:A.ai_zdr!==false});
+  const route=E('details',{className:'adv',open:!!A[p+'order']||(!stt&&A.ai_zdr===false)},E('summary',{textContent:L('Advanced','Nâng cao')}));
   let mode=E('div');
+  if(!stt)route.append(E('div',{className:'tg'},E('div',{},lab('a-zdr',L('Zero Data Retention (ZDR)','Không lưu dữ liệu (ZDR)'),
+   L('Off: the host may keep your transcripts and note instructions, and some use them to train their models. On: OpenRouter only uses hosts that keep nothing.',
+     'Tắt: nơi chạy mô hình có thể lưu bản ghi và hướng dẫn ghi chú của bạn, một số dùng để huấn luyện mô hình. Bật: OpenRouter chỉ dùng nơi không lưu gì.'))),zsw));
   if(!stt){inp.sort=E('select',{id:'a-sort'},...[['',L('Balanced (price + speed)','Cân bằng (giá + tốc độ)')],['throughput',L('Fastest (Nitro)','Nhanh nhất (Nitro)')],
     ['price',L('Cheapest (Floor)','Rẻ nhất (Floor)')]].map(([v,t])=>E('option',{value:v,textContent:t})));inp.sort.value=A.ai_sort||'';
    mode=E('div',{},lab('a-sort',L('Mode','Chế độ'),L('OpenRouter picks the host for you.','OpenRouter tự chọn nơi chạy mô hình.')),inp.sort);route.append(mode)}
@@ -590,12 +594,15 @@ async function svcView(id){const v=$('v-'+id);v.replaceChildren();if(!await aiLo
    ...f('key',L('API key','Khoá API'),'',A[p+'key']||L('Enter your API key','Nhập khoá API'),1),route,
    E('div',{className:'two'},E('button',{type:'button',textContent:L('Cancel','Huỷ'),onclick:show}),save)));
   const orx=()=>route.hidden=!/openrouter\.ai/.test(inp.url.value.trim()||A.stt_url||'');inp.url.oninput=orx;orx();
-  save.onclick=async()=>{const b={svc};for(const k in inp)b[k]=inp[k].value.trim();if(!psw.checked)b.order='';
+  save.onclick=async()=>{const b={svc};for(const k in inp)b[k]=inp[k].value.trim();if(!psw.checked)b.order='';if(!stt)b.zdr=zsw.checked?'1':'0';
    if(stt&&(!b.url||!b.model))return alertBox(L('Fill in the Base URL and model','Hãy điền URL gốc và mô hình'));
    if(stt&&!b.key&&!A.stt_set)return alertBox(L('Paste your API key','Dán khoá API'));
    const u=b.url||A.stt_url,sp=H(svg(36,'<circle cx="12" cy="12" r="9" opacity=".2"/><path d="M21 12a9 9 0 0 0-9-9"/>'));sp.classList.add('spin');
    popBox(sp,L('Testing connection…','Đang kiểm tra kết nối…'),L('Sending a short test to ','Đang gửi một yêu cầu thử tới ')+host(u)+'.');
    let R;try{const r=await api('/api/ai_test',b);if(!r.ok)throw 0;R=await r.json()}catch(e){R={code:-9}}
+   // 06h5: OpenRouter has no zero-retention host for this model (it answered without ZDR); nothing was saved
+   if(R.nozdr)return alertBox(L('No zero-data-retention host','Không có nơi chạy ZDR'),(b.model||A.ai_def)+L(' is only offered by hosts that may keep your data.',' chỉ chạy ở những nơi có thể lưu dữ liệu của bạn.'),
+    L('Turn off ZDR','Tắt ZDR'),()=>{zsw.checked=false;save.onclick()});
    if(R.code===200){await aiLoad();popBox(H(svg(36,'<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#fff"/>')),
     L('Connected','Đã kết nối'),(b.model||A.ai_def)+L(' is ready to use.',' đã sẵn sàng.'),show)}
    else popBox(H(svg(36,'<circle cx="12" cy="12" r="10" stroke-width="2"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>')),L('Couldn\'t connect','Không kết nối được'),failText(R,u),null)}}
@@ -1017,6 +1024,7 @@ inline void api_ai_get() {
   d["stt_order"] = cfg_get("stt_order");
   d["ai_order"] = cfg_get("ai_order");
   d["ai_sort"] = cfg_get("ai_sort");
+  d["ai_zdr"] = cfg_get("ai_zdr", "1") != "0";
   d["stt_set"] = cfg_get("stt_key").length() > 0;  // a passed test saves the key; 06h4 deletes it
   d["ai_set"] = cfg_get("ai_model").length() > 0;  // the AI may borrow the key, so its model marks it saved
   d["plain"] = cfg_get("ai_plain") == "1";
@@ -1060,7 +1068,7 @@ inline void api_ai_opts() {
 inline void api_ai_del() {
   if (!web_ok()) return;
   const String p = g_web.arg("svc") == "stt" ? "stt_" : "ai_";
-  for (const char *k : {"url", "model", "key", "order", "auto", "sort"}) cfg_del((p + k).c_str());  // "auto": the old 06h2 switch
+  for (const char *k : {"url", "model", "key", "order", "auto", "sort", "zdr"}) cfg_del((p + k).c_str());  // "auto": the old 06h2 switch
   api_reply(200, "OK");
 }
 

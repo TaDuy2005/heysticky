@@ -48,15 +48,17 @@ inline const char *const DAY_NAMES[] = {"Sunday", "Monday", "Tuesday", "Wednesda
 
 // ---------- OpenRouter routing (06h1 / 06h2), sent only to an OpenRouter URL: other APIs may reject unknown fields ----------
 // zdr: only hosts that keep no data; a model with none is refused, so the 06h test fails before it is saved.
+//      Always on for speech-to-text; 06h2 has a switch (key ai_zdr, on by default).
 // sort: "" = OpenRouter's balanced default, "throughput" = Nitro, "price" = Floor.
 // order: "groq, deepinfra" = hosts tried first; fallback stays on, so a host that is down is not an error.
 struct Route {
   bool on = false;
   String sort, order;
+  bool zdr = true;
 };
 inline bool is_openrouter(const String &url) { return url.indexOf("openrouter.ai") >= 0; }
 inline void route_json(JsonObject p, const Route &r) {
-  p["zdr"] = true;
+  if (r.zdr) p["zdr"] = true;
   if (r.sort.length()) p["sort"] = r.sort.c_str();
   std::string t;
   for (const char c : std::string(r.order.c_str()) + ",") {
