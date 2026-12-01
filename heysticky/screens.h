@@ -223,6 +223,9 @@ inline void bambu_loop() {
   if (millis() - imuAt >= 1000 && !bb_notice_needed()) {
     imuAt = millis();
     const uint8_t r = bb_rotation();
+    static uint32_t logAt = 0;  // calibration: which axis points down (IMU_LAND_AXIS in bambu_ui.h)
+    int16_t g[3];
+    if (millis() - logAt >= 5000 && hw_imu_read(g)) { logAt = millis(); Serial.printf("[imu] x=%d y=%d z=%d rot=%d\n", g[0], g[1], g[2], r); }
     if (r != g_bbRot) { g_bbRot = r; Serial.printf("[bambu] rotation %d\n", r); drawn = millis(); show(SCR_BAMBU); return; }
   }
   if (!g_bbDirty) return;

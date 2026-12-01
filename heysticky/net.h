@@ -1094,7 +1094,11 @@ inline bool net_begin() {
   g_web.on("/", HTTP_GET, [] {
     if (!web_ok()) return;
     g_web.sendHeader("Cache-Control", "no-store");  // a new firmware's page shows on the next reload
-    g_web.send_P(200, "text/html; charset=utf-8", PAGE);
+    // In 2 KB pieces: one ~73 KB write sent the headers and then nothing (the page grew past 70 KB with Bambu Lab).
+    const size_t n = sizeof PAGE - 1;
+    g_web.setContentLength(n);
+    g_web.send(200, "text/html; charset=utf-8", "");
+    for (size_t off = 0; off < n; off += 2048) g_web.sendContent_P(PAGE + off, min(n - off, size_t(2048)));
   });
   g_web.on("/font/r.woff", HTTP_GET, [] { font_send(WEBFONT_R, sizeof WEBFONT_R); });
   g_web.on("/font/b.woff", HTTP_GET, [] { font_send(WEBFONT_B, sizeof WEBFONT_B); });

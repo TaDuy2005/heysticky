@@ -8,6 +8,7 @@
 #include <mqtt_client.h>
 #include <esp_crt_bundle.h>
 #include <PNGdec.h>
+#include <JPEGDEC.h>
 #include <dither/Dither.h>
 #include "net.h"
 #include "bambu_parse.h"
@@ -278,16 +279,11 @@ inline void bb_event(void *, esp_event_base_t, int32_t id, void *data) {
 struct BbPic { uint32_t *sum; uint16_t *cnt; int w, h, n; uint16_t *line; };
 
 // Gray box-average of the source into n x n (the picture is square; a wider one is fitted, centred).
-inline void bb_accumulate(BbPic &b, int y, const uint16_t *rgb) {
-  const int side = b.w > b.h ? b.w : b.h, ox = (side - b.w) / 2, oy = (side - b.h) / 2;
-  const int dy = (y + oy) * b.n / side;
-  for (int x = 0; x < b.w; x++) {
-    const uint16_t c = rgb[x];
-    const int g = (((c >> 11) & 31) * 8 * 77 + ((c >> 5) & 63) * 4 * 150 + (c & 31) * 8 * 29) >> 8;
-    const int i = dy * b.n + (x + ox) * b.n / side;
-    b.sum[i] += g;
-    b.cnt[i]++;
-  }
+inline void bb_pixel(BbPic &b, int x, int y, uint16_t c) {
+  const int side = b.w > b.h ? b.w : b.h;
+  const int i = ((y + (side - b.h) / 2) * b.n / side) * b.n + (x + (side - b.w) / 2) * b.n / side;
+  b.sum[i] += (((c >> 11) & 31) * 8 * 77 + ((c >> 5) & 63) * 4 * 150 + (c & 31) * 8 * 29) >> 8;
+  b.cnt[i]++;
 }
 
 inline PNG *g_bbPng = nullptr;
@@ -295,7 +291,16 @@ inline BbPic g_bbAcc[2];
 
 inline int bb_png_draw(PNGDRAW *p) {
   g_bbPng->getLineAsRGB565(p, g_bbAcc[0].line, PNG_RGB565_LITTLE_ENDIAN, 0xffffffff);  // transparent = white paper
-  for (BbPic &b : g_bbAcc) bb_accumulate(b, p->y, g_bbAcc[0].line);
+  for (BbPic &b : g_bbAcc) for (int x = 0; x < p->iWidth; x++) bb_pixel(b, x, p->y, g_bbAcc[0].line[x]);
+  return 1;
+}
+
+inline int g_bbJpgScale = 1;  // JPEGDEC draws a reduced image; positions are in the reduced size
+inline int bb_jpg_draw(JPEGDRAW *d) {
+  for (BbPic &b : g_bbAcc)
+    for (int y = 0; y < d->iHeight; y++)
+      for (int x = 0; x < d->iWidth; x++)
+        if (d->x + x < b.w && d->y + y < b.h) bb_pixel(b, d->x + x, d->y + y, d->pPixels[y * d->iWidth + x]);
   return 1;
 }
 
@@ -322,9 +327,10 @@ inline bool bb_fetch_picture(const String &task) {
   JsonDocument filter, d;
   filter["hits"][0]["id"] = filter["hits"][0]["deviceId"] = filter["hits"][0]["cover"] = true;
   String out;
-  if (bb_http(String(BB_API) + "/v1/user-service/my/tasks", "", out, true) != 200 ||
-      deserializeJson(d, out, DeserializationOption::Filter(filter)))
-    return false;
+  const int code0 = bb_http(String(BB_API) + "/v1/user-service/my/tasks", "", out, true);
+  const DeserializationError err = deserializeJson(d, out, DeserializationOption::Filter(filter));
+  Serial.printf("[bambu] tasks HTTP %d, %u bytes, %s, %u hits\n", code0, out.length(), err.c_str(), d["hits"].size());
+  if (code0 != 200 || err) return false;
   out = String();
   String cover;
   for (JsonObject h : d["hits"].as<JsonArray>()) {
@@ -332,33 +338,64 @@ inline bool bb_fetch_picture(const String &task) {
     if (!cover.length()) cover = h["cover"].as<String>();  // newest first
     if (h["id"].as<String>() == task) { cover = h["cover"].as<String>(); break; }
   }
-  if (!cover.startsWith("https://")) return false;
+  if (!cover.startsWith("https://")) { Serial.printf("[bambu] no cover for this printer (%s)\n", cover.c_str()); return false; }
 
+  Serial.printf("[bambu] cover %s\n", cover.substring(0, cover.indexOf('?') < 0 ? 80 : min(cover.indexOf('?'), 80)).c_str());
   NetworkClientSecure tls;
   tls.useBuiltinCACertBundle();
   HTTPClient http;
   http.setTimeout(15000);
   http.useHTTP10(true);
   http.setUserAgent("HeySticky");
-  if (!http.begin(tls, cover) || http.GET() != 200) { http.end(); return false; }
-  const int len = http.getSize();
-  if (len <= 0 || size_t(len) > BB_PIC_MAX) { http.end(); return false; }
-  uint8_t *png = static_cast<uint8_t *>(ps_malloc(len));
+  const int code = http.begin(tls, cover) ? http.GET() : -1;
+  int len = code == 200 ? http.getSize() : -1;
+  uint8_t *png = nullptr;
   int got = 0;
-  if (png) got = http.getStream().readBytes(png, len);
+  if (code == 200 && len <= int(BB_PIC_MAX)) {  // -1 = size not announced: read until the connection closes
+    png = static_cast<uint8_t *>(ps_malloc(len > 0 ? len : BB_PIC_MAX));
+    NetworkClient &st = http.getStream();
+    const int cap = len > 0 ? len : int(BB_PIC_MAX);
+    for (uint32_t t = millis(); png && got < cap && millis() - t < 20000;) {
+      const int r = st.readBytes(png + got, cap - got);
+      if (r > 0) { got += r; t = millis(); } else if (!st.connected()) break;
+    }
+    if (len < 0) len = got;
+  }
   http.end();
-  bool ok = png && got == len;
+  Serial.printf("[bambu] cover HTTP %d, %d of %d bytes\n", code, got, len);
+  bool ok = png && got == len && len > 8;
   if (ok) {
-    g_bbPng = new PNG();
-    ok = g_bbPng && g_bbPng->openRAM(png, len, bb_png_draw) == PNG_SUCCESS;
+    const bool jpeg = png[0] == 0xFF && png[1] == 0xD8;
+    int w = 0, h = 0;
+    JPEGDEC *jpg = nullptr;
+    if (jpeg) {
+      jpg = new JPEGDEC();
+      ok = jpg && jpg->openRAM(png, len, bb_jpg_draw);
+      if (ok) {
+        int opt = 0;
+        w = jpg->getWidth(); h = jpg->getHeight();
+        if (w > 1600) { opt = JPEG_SCALE_QUARTER; w /= 4; h /= 4; }
+        else if (w > 800) { opt = JPEG_SCALE_HALF; w /= 2; h /= 2; }
+        jpg->setPixelType(RGB565_LITTLE_ENDIAN);
+        g_bbJpgScale = opt;
+      }
+    } else {
+      g_bbPng = new PNG();
+      const int rc = g_bbPng ? g_bbPng->openRAM(png, len, bb_png_draw) : -1;
+      ok = rc == PNG_SUCCESS;
+      if (ok) { w = g_bbPng->getWidth(); h = g_bbPng->getHeight(); }
+      else Serial.printf("[bambu] PNG open %d (first bytes %02x %02x %02x %02x)\n", rc, png[0], png[1], png[2], png[3]);
+    }
     if (ok) {
-      const int w = g_bbPng->getWidth(), h = g_bbPng->getHeight();
+      Serial.printf("[bambu] %s %dx%d\n", jpeg ? "JPEG" : "PNG", w, h);
       uint16_t *line = static_cast<uint16_t *>(ps_malloc(w * 2));
       for (int i = 0; i < 2; i++) {
         const int n = i ? BB_PIC_H : BB_PIC;
         g_bbAcc[i] = {static_cast<uint32_t *>(ps_calloc(n * n, 4)), static_cast<uint16_t *>(ps_calloc(n * n, 2)), w, h, n, line};
       }
-      ok = line && g_bbAcc[0].sum && g_bbAcc[0].cnt && g_bbAcc[1].sum && g_bbAcc[1].cnt && g_bbPng->decode(nullptr, 0) == PNG_SUCCESS;
+      ok = line && g_bbAcc[0].sum && g_bbAcc[0].cnt && g_bbAcc[1].sum && g_bbAcc[1].cnt;
+      if (ok) ok = jpeg ? jpg->decode(0, 0, g_bbJpgScale) == 1 : g_bbPng->decode(nullptr, 0) == PNG_SUCCESS;
+      if (!ok) Serial.println("[bambu] decode failed");
       uint8_t *p = ok ? bb_dither(g_bbAcc[0]) : nullptr, *q = ok ? bb_dither(g_bbAcc[1]) : nullptr;
       if (p && q) {
         uint8_t *o1 = g_bbPic, *o2 = g_bbPicH;
@@ -369,10 +406,9 @@ inline bool bb_fetch_picture(const String &task) {
       } else { free(p); free(q); ok = false; }
       for (BbPic &b : g_bbAcc) { free(b.sum); free(b.cnt); }
       free(line);
-      g_bbPng->close();
     }
-    delete g_bbPng;
-    g_bbPng = nullptr;
+    if (jpg) { jpg->close(); delete jpg; }
+    if (g_bbPng) { g_bbPng->close(); delete g_bbPng; g_bbPng = nullptr; }
   }
   free(png);
   Serial.printf("[bambu] picture %s\n", ok ? "ready" : "failed (logo)");
