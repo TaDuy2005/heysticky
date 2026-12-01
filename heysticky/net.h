@@ -1103,10 +1103,20 @@ inline bool net_begin() {
     if (!web_ok()) return;
     g_web.sendHeader("Cache-Control", "no-store");  // a new firmware's page shows on the next reload
     // In 2 KB pieces: one ~73 KB write sent the headers and then nothing (the page grew past 70 KB with Bambu Lab).
+    // A phone that stops reading makes a piece time out (~10 s); stop there, or every piece waits again and the
+    // Sticky freezes for minutes (touch, screen and log all stop).
     const size_t n = sizeof PAGE - 1;
     g_web.setContentLength(n);
     g_web.send(200, "text/html; charset=utf-8", "");
-    for (size_t off = 0; off < n; off += 2048) g_web.sendContent_P(PAGE + off, min(n - off, size_t(2048)));
+    NetworkClient &c = g_web.client();
+    for (size_t off = 0; off < n; off += 2048) {
+      const size_t len = min(n - off, size_t(2048));
+      if (c.write_P(PAGE + off, len) != len) {
+        Serial.printf("[net] page stopped at %u of %u bytes: the phone stopped reading\n", unsigned(off), unsigned(n));
+        c.stop();
+        break;
+      }
+    }
   });
   g_web.on("/font/r.woff", HTTP_GET, [] { font_send(WEBFONT_R, sizeof WEBFONT_R); });
   g_web.on("/font/b.woff", HTTP_GET, [] { font_send(WEBFONT_B, sizeof WEBFONT_B); });
