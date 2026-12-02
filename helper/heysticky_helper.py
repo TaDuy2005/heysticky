@@ -283,8 +283,21 @@ def serve() -> None:
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(CERT, KEY)
     ctx.set_ecdh_curve("prime256v1")  # macOS's LibreSSL 2.8 picks no curve by itself, and the handshake fails
-    srv = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    class Server(http.server.ThreadingHTTPServer):
+        daemon_threads = True
+
+        # The TLS handshake runs here, in each connection's own thread, with a timeout. Wrapping the listening socket
+        # instead ran it inside accept(): one client that stalled mid-handshake (a Sticky that rebooted or switched
+        # Wi-Fi mode) blocked the helper for everyone, and the Sticky showed "Computer not found" for minutes.
+        def finish_request(self, request, client_address):
+            request.settimeout(15)
+            with ctx.wrap_socket(request, server_side=True) as conn:
+                self.RequestHandlerClass(conn, client_address, self)
+
+        def handle_error(self, request, client_address):  # a failed handshake: one line, not a traceback
+            log(f"{client_address[0]} connection failed: {sys.exc_info()[1]!r}")
+
+    srv = Server(("0.0.0.0", PORT), Handler)
     log(f"serving on port {PORT}" + ("" if load_config().get("key") else " (not paired: run pair)"))
     srv.serve_forever()
 

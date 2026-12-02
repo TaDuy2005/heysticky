@@ -14,6 +14,8 @@
 #include "usage_parse.h"
 
 constexpr uint32_t US_EVERY_MS = 60000;      // calibration knob: how often the open screen asks the Mac
+constexpr uint32_t US_RETRY_MS = 5000;       // calibration knob: a failed fetch tries again this soon
+constexpr uint8_t US_FAILS_SHOWN = 3;        // failures in a row before 10b (Computer not found) shows
 constexpr uint32_t US_PAIR_WAIT_MS = 85000;  // the helper waits 90 s for the tap
 constexpr uint16_t US_CONNECT_MS = 6000;
 constexpr uint32_t US_READ_MS = 35000;       // the helper may take ~30 s for its first reading
@@ -101,6 +103,7 @@ inline IPAddress us_resolve() {
   }
   IPAddress ip;
   ip.fromString(cfg_get("us_ip"));
+  Serial.printf("[usage] %s.local not answered (mdns %d), saved ip %s\n", host.c_str(), mdnsUp, ip.toString().c_str());
   return ip;
 }
 
@@ -111,7 +114,10 @@ inline UsNet us_request(const char *method, const char *path, String *body) {
   NetworkClientSecure c;
   c.setInsecure();  // no CA for a self-signed certificate: the fingerprint below is the check
   c.setTimeout(US_READ_MS);
-  if (!c.connect(ip, cfg_get("us_port").toInt(), US_CONNECT_MS)) return USN_NOTFOUND;
+  if (!c.connect(ip, cfg_get("us_port").toInt(), US_CONNECT_MS)) {
+    Serial.printf("[usage] connect %s:%s failed\n", ip.toString().c_str(), cfg_get("us_port").c_str());
+    return USN_NOTFOUND;
+  }
   uint8_t fp[32];
   char hex[65];
   if (!c.getFingerprintSHA256(fp)) { c.stop(); return USN_CERT; }
@@ -127,23 +133,26 @@ inline UsNet us_request(const char *method, const char *path, String *body) {
   if (body) *body = c.readString();
   c.stop();
   const int code = status.substring(9, 12).toInt();
+  if (code != 200) Serial.printf("[usage] reply \"%s\"\n", status.c_str());
   return code == 200 ? USN_OK : code == 404 ? USN_FORGOT : USN_NOTFOUND;
 }
 
 inline void us_task(void *) {
   uint32_t last = 0;
   bool first = true;
+  uint8_t fails = 0;
   while (g_usRun) {
-    if (first || g_usNow || millis() - last >= US_EVERY_MS) {
+    if (first || g_usNow || millis() - last >= (fails && fails < US_FAILS_SHOWN ? US_RETRY_MS : US_EVERY_MS)) {
       first = false;
       g_usNow = false;
       last = millis();
       String body;
       UsReading u;
       UsNet r = us_request("GET", "/usage", &body);
-      if (r == USN_OK && !us_parse(body.c_str(), u)) r = USN_NOTFOUND;
+      if (r == USN_OK && !us_parse(body.c_str(), u)) { r = USN_NOTFOUND; Serial.printf("[usage] unreadable reply (%u bytes)\n", body.length()); }
+      fails = r == USN_NOTFOUND ? min<uint8_t>(fails + 1, US_FAILS_SHOWN) : 0;  // a slip right after Wi-Fi joins: retry soon, keep "Connecting…"
       xSemaphoreTake(g_usLock, portMAX_DELAY);
-      g_usNet = r;
+      if (r != USN_NOTFOUND || fails == US_FAILS_SHOWN) g_usNet = r;
       if (r == USN_OK) { g_us = u; g_usHave = true; }
       xSemaphoreGive(g_usLock);
       g_usDirty = true;
