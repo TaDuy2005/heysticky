@@ -254,9 +254,9 @@ inline void usage_loop() {
     const uint8_t r = imu_rotation(g_usRot);
     if (r != g_usRot) { g_usRot = r; Serial.printf("[usage] rotation %d\n", r); drawn = millis(); show(g_screen); return; }
     ui_battery_pct();
-    if ((g_screen == SCR_USPAIR || (g_screen == SCR_USAGE && !us_wifi())) && g_plugged != plugged) {  // 10d <-> 10d1, 10 <-> 10b1
+    if ((g_screen == SCR_USPAIR || g_screen == SCR_USAGE) && g_plugged != plugged) {  // 10d <-> 10d1, 10 <-> 10b1
       plugged = g_plugged;
-      if (g_plugged) g_usNow = true;  // cable back in: read now
+      if (g_screen == SCR_USAGE) g_usNow = true;  // read now, over the link that fits (Wi-Fi mode switches)
       draw_screen();
       ui_partial(0, 0, display.width(), display.height());
     }

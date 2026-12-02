@@ -1,10 +1,11 @@
 // AI Usage (ROADMAP "AI Usage", Figma 10*, 06x): Claude Code and Codex plan limits read by HeySticky Helper on a Mac.
 // Pairing runs once over the USB cable (helper/heysticky_helper.py pair): the helper sends a 256-bit key, the SHA-256
 // of its TLS certificate and the Mac's name; the Sticky keeps them only after a tap on Pair (10e).
-// Readings come over one link, picked in Web setup (06x1 "Read over Wi-Fi", flash us_wifi), never both:
-//   USB cable (default): the helper asks "HEYSTICKY WANT?" every few seconds; while a reading is due the Sticky says
-//     yes and the helper sends it, signed with HMAC-SHA256 under the pairing key. Works with Wi-Fi off.
-//   Wi-Fi: the Sticky connects over TLS, checks the helper's certificate against that fingerprint before it sends
+// Links, picked in Web setup (06x / 06x1 "Read over Wi-Fi", flash us_wifi):
+//   off (default): the USB cable only. The helper asks "HEYSTICKY WANT?" every few seconds; while a reading is due the
+//     Sticky says yes and the helper sends it, signed with HMAC-SHA256 under the pairing key. Works with Wi-Fi off.
+//   on: the cable while the Sticky is plugged in and the helper is asking on it, otherwise Wi-Fi, chosen per reading.
+//   Over Wi-Fi the Sticky connects over TLS, checks the helper's certificate against that fingerprint before it sends
 //     anything, then sends the key. The Mac is found by its own .local name (mDNS query only: the Sticky announces
 //     nothing), falling back to the last address the helper gave over the cable.
 // Flash: us_key, us_fp, us_port, us_host, us_ip, us_mac (the Mac's name), us_hw (its Wi-Fi hardware address), us_wifi.
@@ -53,6 +54,7 @@ inline bool g_usPairOpen = false;    // 10d is on screen: only then is an offer 
 // Cable link: the worker sets g_usWant and waits; the helper's next WANT? gets a yes, then its USAGE line lands here.
 inline SemaphoreHandle_t g_usLock = nullptr;
 inline volatile bool g_usWant = false, g_usSaidYes = false, g_usUsbGot = false;
+inline volatile uint32_t g_usUsbAt = 0;  // the helper's last signed ask on the cable
 inline String g_usUsbBody;           // guarded by g_usLock
 
 inline void us_want_line(const char *line) {
@@ -61,7 +63,8 @@ inline void us_want_line(const char *line) {
   uint8_t hw[6];
   if (strcmp(w.ip, "-") && cfg_get("us_ip") != w.ip) cfg_set("us_ip", w.ip);  // fresh addresses for Wi-Fi mode
   if (us_hw_parse(w.hw, hw) && cfg_get("us_hw") != w.hw) cfg_set("us_hw", w.hw);
-  if (g_usWant && !us_wifi()) g_usSaidYes = true;
+  g_usUsbAt = millis();
+  if (g_usWant) g_usSaidYes = true;
   Serial.println(g_usSaidYes && g_usWant ? "HEYSTICKY WANT 1" : "HEYSTICKY WANT 0");
 }
 
@@ -261,7 +264,8 @@ inline void us_task(void *) {
       last = millis();
       String body;
       UsReading u;
-      UsNet r = us_wifi() ? us_request("GET", "/usage", &body) : us_usb_fetch(body);
+      const bool cable = !us_wifi() || (g_plugged && g_usUsbAt && millis() - g_usUsbAt < US_USB_GAP_MS);
+      UsNet r = cable ? us_usb_fetch(body) : us_request("GET", "/usage", &body);
       if (r == USN_OK && !us_parse(body.c_str(), u)) { r = USN_NOTFOUND; Serial.printf("[usage] unreadable reply (%u bytes)\n", body.length()); }
       fails = r == USN_NOTFOUND ? min<uint8_t>(fails + 1, US_FAILS_SHOWN) : 0;  // a slip right after Wi-Fi joins: retry soon, keep "Connecting…"
       xSemaphoreTake(g_usLock, portMAX_DELAY);
@@ -269,7 +273,7 @@ inline void us_task(void *) {
       if (r == USN_OK) { g_us = u; g_usHave = true; }
       xSemaphoreGive(g_usLock);
       g_usDirty = true;
-      Serial.printf("[usage] fetch %d, claude %d, codex %d\n", r, u.claude.state, u.codex.state);
+      Serial.printf("[usage] fetch %d over %s, claude %d, codex %d\n", r, cable ? "cable" : "Wi-Fi", u.claude.state, u.codex.state);
     }
     vTaskDelay(pdMS_TO_TICKS(250));
   }
@@ -278,10 +282,10 @@ inline void us_task(void *) {
   vTaskDelete(nullptr);
 }
 
-// Runs while 10 is open and paired (in Wi-Fi mode, only with Wi-Fi); stops when it closes.
+// Runs while 10 is open and paired; stops when it closes.
 inline void usage_run(bool want) {
   if (!g_usLock) g_usLock = xSemaphoreCreateMutex();
-  want = want && us_paired() && (!us_wifi() || WiFi.status() == WL_CONNECTED);
+  want = want && us_paired();
   if (want && !g_usTask) {
     g_usRun = true;
     xTaskCreatePinnedToCore(us_task, "usage", 8192, nullptr, 1, &g_usTask, 0);

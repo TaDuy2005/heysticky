@@ -149,8 +149,9 @@ is left and when it resets, without typing `/usage`.
 - [x] **Readings over the USB cable (default):** the helper asks the Sticky every 5 s whether a reading is due and
       sends it signed with the pairing key (HMAC-SHA256). Works on any network, or none. Every minute while the
       screen is open; it never sleeps there (10f warns on battery).
-- [x] **Readings over Wi-Fi (option, off by default; 06x1 "Read over Wi-Fi"):** one link at a time, no fallback.
-      TLS to the pinned certificate, the key sent only after that check, the Mac found by its `.local` name (mDNS
+- [x] **Readings over Wi-Fi (option, off by default; 06x / 06x1 "Read over Wi-Fi"):** with it on, the Sticky picks
+      per reading: the cable while it is plugged in and the helper asks on it, Wi-Fi otherwise. TLS to the pinned
+      certificate, the key sent only after that check, the Mac found by its `.local` name (mDNS
       query, no announcement) or the address the helper last gave over the cable. For networks that drop the Mac's
       ARP replies, the Sticky pins the Mac's Wi-Fi hardware address (from the helper) for each request.
 - [x] **Screens** (Figma 10–10f, 10b1, EN and VI): rings for each window, Claude and Codex pages, horizontal layout,

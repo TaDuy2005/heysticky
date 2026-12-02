@@ -188,11 +188,11 @@ helper is one Python file (macOS's own Python 3, nothing else to install) that s
 
 4. Tap **Pair** when the Sticky asks "Pair with this Mac?". The rings appear within a minute.
 
-Readings come over the **USB cable** by default: keep the Sticky plugged into the Mac. To read over **Wi-Fi**
-instead (the Sticky away from the Mac, on the same network), turn on **Read over Wi-Fi** on the phone page
-(Integrations › AI Usage); macOS may then ask whether `python3` may accept incoming connections: allow it. One link
-at a time: with Read over Wi-Fi on, the cable isn't used, and the other way round. Office and guest networks that
-keep devices apart don't work in Wi-Fi mode; use the cable there.
+Readings come over the **USB cable** by default: keep the Sticky plugged into the Mac. Turn on **Read over Wi-Fi**
+on the phone page (Integrations › AI Usage) and the Sticky switches by itself: the cable whenever it is plugged into
+the Mac, Wi-Fi when it isn't (on the same network as the Mac). macOS may then ask whether `python3` may accept
+incoming connections: allow it. Office, school and guest networks that stop devices from reaching each other may not
+work over Wi-Fi; use the cable there.
 
 Remove it with the same command ending in `| sh -s uninstall`; unpair from the phone page (the bin) to keep the
 helper but forget the Sticky.

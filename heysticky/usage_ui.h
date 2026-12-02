@@ -123,7 +123,7 @@ inline void draw_usage() {
   if (!have) {  // nothing read yet: connecting, or the Mac isn't answering (10b Wi-Fi mode, 10b1 cable mode)
     us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
     const bool wifi = us_wifi();
-    if (wifi && WiFi.status() != WL_CONNECTED)
+    if (wifi && !g_plugged && WiFi.status() != WL_CONNECTED)  // plugged in, the cable may still bring a reading
       us_message(TR("No Wi-Fi", "Không có Wi-Fi"), "", TR("Read over Wi-Fi is on: the Sticky reads your limits from your Mac over Wi-Fi.",
                                                          "Đọc qua Wi-Fi đang bật: Sticky đọc giới hạn từ Mac qua Wi-Fi."), "");
     else if (net == USN_NONE)
