@@ -41,10 +41,10 @@ FONTS = {
     "X30": ("ExtraBold", 30, TEXT),
     "X32": ("ExtraBold", 32, TEXT),
     "X28": ("ExtraBold", 28, "0123456789.,-°%CF "),
-    "X48": ("ExtraBold", 48, "0123456789-°CF "),
+    "X48": ("ExtraBold", 48, "0123456789-°CF %"),  # % : AI Usage ring
     "X120": ("ExtraBold", 120, "0123456789:- "),
     "X64": ("ExtraBold", 64, "0123456789:%-"),  # % : Bambu Lab horizontal
-    "X42": ("ExtraBold", 42, "0123456789.HeySticky-Setup"),  # 04j address box
+    "X42": ("ExtraBold", 42, "0123456789.HeySticky-Setup%"),  # 04j address box; % : AI Usage ring (horizontal)
     "X40": ("ExtraBold", 40, TEXT),  # titles (02f/03f, 02i/03h, 01e/01f): full set, a subset kept dropping letters
     "X88": ("ExtraBold", 88, "0123456789%-"),  # Bambu Lab percent
     "B22": ("Bold", 22, TEXT),  # Bambu Lab status pill

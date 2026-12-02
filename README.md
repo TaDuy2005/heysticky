@@ -57,6 +57,14 @@ on its long edge for a horizontal layout, or turn on Lock rotate to keep it port
 battery it asks you to plug in first.</td>
 </tr>
 <tr>
+<td><img src="assets/screens/ai-usage.png" alt="AI Usage: Claude limits as rings" width="200"></td>
+<td><b>AI Usage.</b> Apps → AI Usage shows your Claude and Codex plan limits as rings, a page each: how much of
+the 5-hour and weekly window is used (or Codex's 30-day window on a free plan), when each resets, and how old the
+reading is. A small helper on your Mac reads them from Claude Code and Codex; pair it once over the USB cable (see
+<a href="#ai-usage-setup">AI Usage setup</a>). It refreshes every minute while the screen is open, stays live when
+plugged in, and turns horizontal like Bambu Lab.</td>
+</tr>
+<tr>
 <td><img src="assets/screens/sleep.png" alt="Asleep" width="200"></td>
 <td><b>Sleep.</b> After 1–10 min idle the Sticky sleeps on Home with a moon; the clock still updates every
 minute and the weather every 60 min. UP + DOWN shuts it down; it turns itself off when the battery is empty.</td>
@@ -127,6 +135,8 @@ and scan the QR code with your phone. GitHub opens a new issue and Email opens y
 | Home | Press the top button, or swipe up from the bottom edge |
 | Back | DOWN, or swipe left-to-right |
 | Next / previous page (To-do, Notes) | Swipe up / down (pages loop) |
+| Apps page 2 (Home) | On Apps, swipe right-to-left or press UP |
+| Claude / Codex page (AI Usage) | Swipe right-to-left or up / down, or DOWN / UP |
 | Scroll a note or SD Files | Swipe, or DOWN = later / UP = earlier |
 | Turn a book page (Reader) | Tap the right / left third, swipe up / down, or DOWN / UP |
 | Reader menu (Contents, Font, Text size, Library) | Tap the middle of the page |
@@ -159,6 +169,41 @@ The Sticky does no speech recognition itself: your recording goes to a speech-to
 
 **Privacy:** each recording is sent over HTTPS to the speech-to-text service you set; with OpenRouter it is passed on to the model's provider, and the Sticky asks OpenRouter for zero-data-retention providers only. For AI for notes & to-dos you can turn this off under **Advanced › Zero Data Retention (ZDR)**: on Save, a model with no such provider asks whether to turn ZDR off, and with it off the provider may keep your transcripts and note instructions. Speech-to-text always uses ZDR. The transcript, your note instructions, the date, time and language go to the chat
 service. Nothing else leaves the Sticky. Keys stay in the Sticky's flash: the phone page only ever shows their first few characters, and they are never in the source or the `.bin`.
+
+## AI Usage setup
+
+AI Usage needs **HeySticky Helper** on a Mac (macOS only for now) that has Claude Code and/or Codex signed in. The
+helper is one Python file (macOS's own Python 3, nothing else to install) that starts at login.
+
+1. Sign in on the Mac if you haven't: run `claude` and type `/login`; for Codex run `codex login`.
+2. On the Sticky open **Apps › AI Usage** and plug it into the Mac with a USB-C **data** cable (charge-only
+   cables don't work; the helper says so).
+3. Paste into Terminal (also on the phone page: **Integrations › AI Usage**, with a Copy button; open Web setup on
+   **Home Wi-Fi** so the Mac can reach it):
+
+   ```bash
+   curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh
+   ```
+
+4. Tap **Pair** when the Sticky asks "Pair with this Mac?". If macOS asks whether `python3` may accept incoming
+   connections, allow it. The rings appear within a minute.
+
+Remove it with the same command ending in `| sh -s uninstall`; unpair from the phone page (the bin) to keep the
+helper but forget the Sticky.
+
+**How it stays private:** pairing runs over the cable only: the helper sends the Sticky a random 256-bit key and
+the fingerprint of its own TLS certificate, and nothing about pairing crosses the Wi-Fi. Afterwards the Sticky
+connects to the Mac on your Wi-Fi over TLS, checks that certificate before it sends anything, then sends the key;
+the helper answers nothing without it. Nothing is announced on the network: the Sticky finds the Mac by its own
+`.local` name. Only percentages, reset times, plan names and the Mac's name leave the Mac, never a sign-in token.
+The helper reads the limits the way [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils) and
+[Agent Jam](https://github.com/alxv2016/agent-jam-sticky) do (Claude Code's `get_usage`, `claude -p /usage`,
+Codex's app-server); the code is HeySticky's own.
+
+**When it can't update:** with the Mac asleep or off, the Sticky keeps the last reading and its "Updated … ago"
+grows; with no reading since it started it shows "Computer not found". On battery the Sticky sleeps as usual and
+catches up when you open AI Usage again. The helper logs to `~/.heysticky/helper.log`;
+`python3 ~/.heysticky/heysticky_helper.py check` prints what it reads.
 
 ## microSD layout
 
@@ -223,7 +268,7 @@ for t in notes todo settings wifi reader; do c++ -std=c++17 -I heysticky tools/$
 The AI and report tests also need ArduinoJson (installed by the build profile):
 
 ```bash
-for t in ai report bambu; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
+for t in ai report bambu usage; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
 Report a bug opens GitHub's New issue page or the phone's mail app (to `heystickyreport@gmail.com`), both filled in.
@@ -234,7 +279,7 @@ Fonts and icons are generated: `python3 tools/make_fonts.py` (JetBrains Mono TTF
 
 1. Raise `FW_VERSION` in `heysticky/settings.h`, commit and push.
 2. `tools/release.sh vX.Y.Z`
-3. Create GitHub Release `vX.Y.Z` with the files from `release/vX.Y.Z/`. The Sticky downloads the asset named `heysticky-app.bin`.
+3. Create GitHub Release `vX.Y.Z` with the files from `release/vX.Y.Z/` (not `heysticky.elf`). The Sticky downloads the asset named `heysticky-app.bin`; the AI Usage install command downloads `install-helper.sh` and `heysticky_helper.py`.
 
 ## Roadmap
 
@@ -245,6 +290,7 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
 - [AI update](ROADMAP.md#ai-update)
 - [Home widgets](ROADMAP.md#home-widgets)
 - [Bambu Lab Monitor](ROADMAP.md#bambu-lab-monitor)
+- [AI Usage](ROADMAP.md#ai-usage)
 - [Home Assistant](ROADMAP.md#home-assistant)
 - [Notion and calendar sync](ROADMAP.md#notion-and-calendar-sync)
 - [Remote access](ROADMAP.md#remote-access)
@@ -260,3 +306,4 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
 - [JetBrains Mono](https://www.jetbrains.com/lp/mono/) font (SIL Open Font License 1.1, `fonts/OFL.txt`).
 - Weather and city search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data).
 - Pin map from Seeed's open-source sticky-2048 firmware.
+- AI Usage app icon: "gauge" from [Tabler Icons](https://tabler.io/icons) (MIT).
