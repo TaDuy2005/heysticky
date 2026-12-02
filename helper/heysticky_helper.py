@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""HeySticky Helper: reads this Mac's Claude Code and Codex plan limits and serves them to one paired Sticky.
+
+    heysticky_helper.py pair     # once, over the USB cable: the Sticky shows "Pair with this Mac?" and you tap Pair
+    heysticky_helper.py run      # the background service (launchd starts it at login)
+    heysticky_helper.py check    # print what it reads now
+    heysticky_helper.py unpair   # forget the Sticky
+
+Security (ROADMAP "AI Usage"): the key and this helper's certificate fingerprint go to the Sticky over the cable only.
+On Wi-Fi the Sticky connects over TLS, accepts only that certificate, and sends the key; anything without the key
+gets nothing. Nothing is announced on the network. Only percentages, reset times and plan names leave the Mac:
+never a sign-in token. Standard library only (macOS ships Python 3.9).
+
+How the limits are read (the same calls as vorssaint-utils and Agent Jam, written fresh here):
+  Claude: Claude Code's control request `get_usage`; if that has no plan, `claude -p /usage` and the figures it
+          saves in ~/.claude.json (cachedUsageUtilization).
+  Codex:  `codex app-server`, `account/rateLimits/read`.
+"""
+from __future__ import annotations
+
+import base64, fcntl, glob, hashlib, hmac, http.server, json, os, re, secrets, select, shutil, socket, ssl, struct
+import subprocess, sys, termios, threading, time
+
+HOME = os.path.expanduser("~")
+DIR = os.path.join(HOME, ".heysticky")
+CONFIG, CERT, KEY = (os.path.join(DIR, n) for n in ("config.json", "cert.pem", "key.pem"))
+PORT = 8767
+FRESH_S = 55          # a reading this old is read again when the Sticky asks
+CLI_TIMEOUT_S = 25
+USAGE_CMD_EVERY_S = 300  # `claude -p /usage` (the fallback) at most this often
+CH343 = (6790, 21971)    # 1A86:55D3, the Sticky's USB-serial chip
+BIN_DIRS = [os.path.join(HOME, ".local/bin"), os.path.join(HOME, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin",
+            os.path.join(HOME, ".npm-global/bin"), os.path.join(HOME, ".bun/bin"), os.path.join(HOME, ".volta/bin")]
+
+
+def log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), msg, flush=True)
+
+
+def find_exe(name: str) -> str | None:
+    return shutil.which(name) or next((p for d in BIN_DIRS if os.access(p := os.path.join(d, name), os.X_OK)), None)
+
+
+def cli_env() -> dict:
+    """The person's environment minus another agent's routing and tokens, so the CLI uses its own sign-in."""
+    keep = {"DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"}
+    env = {k: v for k, v in os.environ.items() if k in keep or not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    env["DISABLE_AUTOUPDATER"] = "1"
+    env["PATH"] = ":".join(BIN_DIRS + [env.get("PATH", "/usr/bin:/bin")])
+    return env
+
+
+def converse(cmd: list[str], messages: list[dict], done) -> dict | None:
+    """Writes JSON lines to a CLI and returns the first reply line done() accepts, or None."""
+    try:
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             env=cli_env(), text=True)
+    except OSError:
+        return None
+    try:
+        for m in messages:
+            p.stdin.write(json.dumps(m) + "\n")
+        p.stdin.flush()
+        end = time.time() + CLI_TIMEOUT_S
+        while time.time() < end:
+            if not select.select([p.stdout], [], [], 1)[0]:
+                continue
+            line = p.stdout.readline()
+            if not line:
+                break
+            try:
+                reply = json.loads(line)
+            except ValueError:
+                continue
+            if done(reply):
+                return reply
+    finally:
+        p.kill()
+        p.wait()
+    return None
+
+
+def epoch(stamp) -> int:
+    if isinstance(stamp, (int, float)):
+        return int(stamp)
+    try:
+        from datetime import datetime
+        return int(datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return 0
+
+
+def claude_windows(limits: dict) -> list[list[int]]:
+    """five_hour / seven_day as [minutes, percent used, reset epoch (0 = not started)]."""
+    out = []
+    for key, mins in (("five_hour", 300), ("seven_day", 10080)):
+        w = limits.get(key) if isinstance(limits, dict) else None
+        if isinstance(w, dict) and isinstance(w.get("utilization"), (int, float)):
+            out.append([mins, round(min(100, max(0, w["utilization"]))), epoch(w.get("resets_at")) if w.get("resets_at") else 0])
+    return out
+
+
+def claude_account() -> dict:
+    """Only the plan and the cached figures from ~/.claude.json; the rest of the file (tokens included) is ignored."""
+    try:
+        with open(os.path.join(HOME, ".claude.json")) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    org = (state.get("oauthAccount") or {}).get("organizationType") or ""
+    cached = state.get("cachedUsageUtilization") or {}
+    return {"plan": org.replace("claude_", "").title() if org.startswith("claude_") else "",
+            "fetched": (cached.get("fetchedAtMs") or 0) / 1000, "limits": cached.get("utilization") or {}}
+
+
+_last_usage_cmd = 0.0
+
+
+def read_claude() -> dict:
+    global _last_usage_cmd
+    exe = find_exe("claude")
+    if not exe:
+        return {"state": "missing"}
+    reply = converse([exe, "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                      "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+                      "--setting-sources", "", "--settings", '{"disableAllHooks":true}'],
+                     [{"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}},
+                      {"type": "control_request", "request_id": "usage", "request": {"subtype": "get_usage", "skip_behaviors": True}}],
+                     lambda r: r.get("type") == "control_response" and (r.get("response") or {}).get("request_id") == "usage")
+    res = ((reply or {}).get("response") or {}).get("response") or {}
+    acct = claude_account()
+    plan = (res.get("subscription_type") or acct.get("plan") or "").title()
+    if res.get("rate_limits_available") and (w := claude_windows(res.get("rate_limits") or {})):
+        return {"state": "ok", "plan": plan, "w": w}
+    # Fallback (Agent Jam): `claude -p /usage` saves the figures in ~/.claude.json.
+    if time.time() - _last_usage_cmd > USAGE_CMD_EVERY_S:
+        _last_usage_cmd = time.time()
+        try:
+            subprocess.run([exe, "-p", "/usage", "--settings", '{"disableAllHooks": true}', "--no-session-persistence"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           env=cli_env(), timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        acct = claude_account()
+    if time.time() - acct.get("fetched", 0) < 600 and (w := claude_windows(acct.get("limits"))):
+        return {"state": "ok", "plan": plan, "w": w}
+    return {"state": "signin", "plan": plan}
+
+
+def read_codex() -> dict:
+    exe = find_exe("codex")
+    if not exe:
+        return {"state": "missing"}
+    reply = converse([exe, "-c", "features.plugins=false", "app-server"],
+                     [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "heysticky", "version": "1"}}},
+                      {"method": "initialized"}, {"id": 2, "method": "account/rateLimits/read", "params": {}}],
+                     lambda r: r.get("id") == 2)
+    if not reply:
+        return {"state": "error"}
+    if "error" in reply:
+        text = json.dumps(reply["error"]).lower()
+        return {"state": "signin" if any(k in text for k in ("auth", "login", "sign")) else "error"}
+    rl = (reply.get("result") or {}).get("rateLimits") or {}
+    w = [[int(x.get("windowDurationMins") or 0), round(min(100, max(0, x.get("usedPercent") or 0))), int(x.get("resetsAt") or 0)]
+         for x in (rl.get("primary"), rl.get("secondary")) if isinstance(x, dict)]
+    return {"state": "ok" if w else "signin", "plan": str(rl.get("planType") or "").title(), "w": w}
+
+
+def mac_name() -> str:
+    try:
+        return subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True).stdout.strip() or "Mac"
+    except OSError:
+        return "Mac"
+
+
+def read_all() -> dict:
+    out = {}
+    threads = [threading.Thread(target=lambda k=k, f=f: out.__setitem__(k, f())) for k, f in (("claude", read_claude), ("codex", read_codex))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return {"v": 1, "at": int(time.time()), "mac": mac_name(), **out}
+
+
+# ---------- config, certificate ----------
+def load_config() -> dict:
+    try:
+        with open(CONFIG) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(cfg: dict) -> None:
+    os.makedirs(DIR, mode=0o700, exist_ok=True)
+    fd = os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(cfg, f)
+
+
+def ensure_cert() -> str:
+    """A self-signed P-256 certificate for this helper; returns its SHA-256 fingerprint (hex)."""
+    if not (os.path.exists(CERT) and os.path.exists(KEY)):
+        os.makedirs(DIR, mode=0o700, exist_ok=True)
+        openssl = "/usr/bin/openssl" if os.access("/usr/bin/openssl", os.X_OK) else (shutil.which("openssl") or "openssl")
+        # The curve by name: macOS's LibreSSL writes it out in full with -pkeyopt, and then no handshake works.
+        quiet = {"check": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        old = os.umask(0o077)
+        try:
+            subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", KEY], **quiet)
+        finally:
+            os.umask(old)
+        subprocess.run([openssl, "req", "-new", "-x509", "-key", KEY, "-days", "3650", "-subj", "/CN=heysticky-helper",
+                        "-out", CERT], **quiet)
+    with open(CERT) as f:
+        return hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
+
+
+# ---------- the server ----------
+class Cache:
+    def __init__(self):
+        self.data, self.at, self.lock, self.busy = None, 0.0, threading.Lock(), False
+
+    def refresh(self) -> None:
+        try:
+            data = read_all()
+            with self.lock:
+                self.data, self.at = data, time.time()
+        finally:
+            self.busy = False
+
+    def get(self) -> dict | None:
+        """The last reading; starts a new one when it is old. Only waits when there is none yet."""
+        with self.lock:
+            stale, busy = time.time() - self.at > FRESH_S, self.busy
+            if stale and not busy:
+                self.busy = True
+                threading.Thread(target=self.refresh, daemon=True).start()
+        end = time.time() + CLI_TIMEOUT_S + 5
+        while self.data is None and time.time() < end:
+            time.sleep(0.2)
+        return self.data
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    cache = Cache()
+
+    def authorised(self) -> bool:
+        key = load_config().get("key", "")
+        given = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        return bool(key) and hmac.compare_digest(given.encode(), key.encode())
+
+    def reply(self, code: int, body: bytes = b"") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path != "/usage" or not self.authorised():
+            return self.reply(404)
+        data = self.cache.get()
+        self.reply(200 if data else 503, json.dumps(data or {}).encode())
+
+    def do_POST(self):
+        if self.path != "/unpair" or not self.authorised():
+            return self.reply(404)
+        cfg = load_config()
+        cfg.pop("key", None)
+        save_config(cfg)
+        log("unpaired by the Sticky")
+        self.reply(200)
+
+    def log_message(self, fmt, *args):  # one line per request, no headers
+        log(f"{self.client_address[0]} {fmt % args}")
+
+
+def serve() -> None:
+    ensure_cert()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(CERT, KEY)
+    ctx.set_ecdh_curve("prime256v1")  # macOS's LibreSSL 2.8 picks no curve by itself, and the handshake fails
+    srv = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    log(f"serving on port {PORT}" + ("" if load_config().get("key") else " (not paired: run pair)"))
+    srv.serve_forever()
+
+
+# ---------- pairing over the USB cable ----------
+def sticky_ports() -> list[str]:
+    """Serial ports of USB devices with the Sticky's chip ID, from ioreg (no port is opened here)."""
+    out = subprocess.run(["ioreg", "-r", "-c", "IOUSBHostDevice", "-l", "-w0"], capture_output=True, text=True).stdout
+    ports, vid, pid = [], None, None
+    for line in out.splitlines():
+        if m := re.search(r'"idVendor" = (\d+)', line):
+            vid = int(m.group(1))
+        elif m := re.search(r'"idProduct" = (\d+)', line):
+            pid = int(m.group(1))
+        elif (m := re.search(r'"IOCalloutDevice" = "([^"]+)"', line)) and (vid, pid) == CH343 and m.group(1) not in ports:
+            ports.append(m.group(1))
+    return ports
+
+
+class Port:
+    """The Sticky's serial port at 115200, standard library only. Opening it does not restart the Sticky."""
+
+    def __init__(self, path: str):
+        self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        a = termios.tcgetattr(self.fd)
+        a[0] = a[1] = a[3] = 0
+        a[2] = (a[2] & ~(termios.CSIZE | termios.PARENB | termios.CSTOPB | termios.HUPCL)) | termios.CS8 | termios.CREAD | termios.CLOCAL
+        a[4] = a[5] = termios.B115200
+        termios.tcsetattr(self.fd, termios.TCSANOW, a)
+        self.buf = b""
+
+    def send(self, line: str) -> None:
+        os.write(self.fd, (line + "\n").encode())
+
+    def wait(self, prefix: str, secs: float) -> str | None:
+        """The first line starting with prefix within secs (the Sticky's own log lines are skipped)."""
+        end = time.time() + secs
+        while time.time() < end:
+            if select.select([self.fd], [], [], 0.2)[0]:
+                try:
+                    self.buf += os.read(self.fd, 4096)
+                except BlockingIOError:
+                    pass
+            while b"\n" in self.buf:
+                line, self.buf = self.buf.split(b"\n", 1)
+                text = line.decode("utf-8", "replace").strip()
+                if text.startswith(prefix):
+                    return text
+        return None
+
+    def close(self) -> None:
+        os.close(self.fd)
+
+
+def lan_ip() -> str:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))  # no packet is sent: this only picks the interface
+        return s.getsockname()[0]
+    except OSError:
+        return ""
+    finally:
+        s.close()
+
+
+def pair() -> int:
+    fp = ensure_cert()
+    key = secrets.token_hex(32)
+    host = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
+    name = base64.b64encode(mac_name().encode()).decode()
+    print("Looking for the Sticky on USB…", flush=True)
+    end, said = time.time() + 180, set()
+    while time.time() < end:
+        ports = sticky_ports()
+        if not ports:
+            if "cable" not in said:
+                said.add("cable")
+                print("No Sticky found over USB. Plug it into this Mac. If it is plugged in, the cable is probably "
+                      "charge-only: try another USB-C cable.", flush=True)
+            time.sleep(2)
+            continue
+        for path in ports:
+            try:
+                p = Port(path)
+            except OSError as e:
+                print(f"Can't open {path}: {e.strerror}. Close any serial monitor using it.", flush=True)
+                time.sleep(2)
+                continue
+            try:
+                p.send("HEYSTICKY?")
+                if not p.wait("HEYSTICKY HELLO", 2):
+                    if "open" not in said:
+                        said.add("open")
+                        print("Found it. On the Sticky, open Apps › AI Usage (it has to be awake).", flush=True)
+                    continue
+                p.send(f"HEYSTICKY PAIR {key} {fp} {PORT} {host}.local {lan_ip()} {name}")
+                print("Tap Pair on the Sticky.", flush=True)
+                answer = p.wait("HEYSTICKY ", 90) or ""
+                if answer == "HEYSTICKY PAIRED":
+                    cfg = load_config()
+                    cfg["key"] = key
+                    save_config(cfg)
+                    print("Paired. The Sticky now shows your limits.", flush=True)
+                    return 0
+                print({"HEYSTICKY CANCELLED": "Cancelled on the Sticky.",
+                       "HEYSTICKY NOTOPEN": "The Sticky isn't on AI Usage. Open Apps › AI Usage and run this again."}
+                      .get(answer, "No answer from the Sticky."), flush=True)
+                return 1
+            finally:
+                p.close()
+        time.sleep(2)
+    print("Gave up after 3 minutes.", flush=True)
+    return 1
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else ""
+    if cmd == "run":
+        serve()
+    elif cmd == "pair":
+        return pair()
+    elif cmd == "check":
+        print(json.dumps(read_all(), indent=1))
+    elif cmd == "unpair":
+        cfg = load_config()
+        cfg.pop("key", None)
+        save_config(cfg)
+        print("Unpaired.")
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
