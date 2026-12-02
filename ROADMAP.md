@@ -147,8 +147,9 @@ is left and when it resets, without typing `/usage`.
       it is a HeySticky, and sends a 256-bit key plus its certificate fingerprint; the Sticky keeps them after a
       tap on Pair (10e). No code to type, nothing about pairing on the Wi-Fi.
 - [x] **Readings over Wi-Fi:** TLS to the pinned certificate, the key sent only after that check, the Mac found by
-      its `.local` name (mDNS query, no announcement). Every minute while the screen is open; live on power.
-- [x] **Screens** (Figma 10–10e, EN and VI): rings for each window, Claude and Codex pages, horizontal layout,
+      its `.local` name (mDNS query, no announcement). Every minute while the screen is open; it never sleeps
+      there (10f warns on battery).
+- [x] **Screens** (Figma 10–10f, EN and VI): rings for each window, Claude and Codex pages, horizontal layout,
       computer not found, not signed in, the pairing screens. Apps gets a second page (Home moves there).
 - [x] **Phone page:** Integrations › AI Usage with the install command, and the paired Mac with unpair.
 - [ ] **Release:** bump `FW_VERSION`, publish the helper files with the release.

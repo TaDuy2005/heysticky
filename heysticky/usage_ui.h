@@ -191,3 +191,10 @@ inline void draw_uspair(bool confirm) {
 }
 
 inline bool us_hit(const UsBtn &b, int x, int y) { return b.w && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
+
+inline void draw_uswarn() {  // 10f: opened on battery
+  g_bbBtnY = draw_bb_notice(TR("Plug in USB power", "Cắm nguồn USB"), TR("It stays awake here", "Màn hình này không ngủ"),
+                            TR("AI Usage updates every minute, so the Sticky does not sleep on this screen and the battery runs down fast.",
+                               "Mức dùng AI cập nhật mỗi phút nên Sticky không ngủ ở màn hình này và pin sẽ hết nhanh."),
+                            TR("Continue on battery", "Tiếp tục dùng pin"), TR("AI Usage", "Mức dùng AI"));
+}

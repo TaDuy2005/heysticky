@@ -61,8 +61,8 @@ battery it asks you to plug in first.</td>
 <td><b>AI Usage.</b> Apps → AI Usage shows your Claude and Codex plan limits as rings, a page each: how much of
 the 5-hour and weekly window is used (or Codex's 30-day window on a free plan), when each resets, and how old the
 reading is. A small helper on your Mac reads them from Claude Code and Codex; pair it once over the USB cable (see
-<a href="#ai-usage-setup">AI Usage setup</a>). It refreshes every minute while the screen is open, stays live when
-plugged in, and turns horizontal like Bambu Lab.</td>
+<a href="#ai-usage-setup">AI Usage setup</a>). It refreshes every minute while the screen is open and turns horizontal
+like Bambu Lab. The screen doesn't sleep, so on battery it warns you first.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/sleep.png" alt="Asleep" width="200"></td>

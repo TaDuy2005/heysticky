@@ -42,8 +42,8 @@ inline const BbGeo BB_L = {800, 444, BB_PIC_H, 40, 130, &F_X64, 196, 142, 84, 23
                            412, 130, 348, 125, 144, 37, 97, 97, &F_X28, {426, 541, 657}, {527, 643},
                            412, 267, 348, 143, 14, 10, 80, 72};
 
-inline void bb_topbar(int w) {
-  ui_text(F_X32, "Bambu Lab", 40, 54, 42);
+inline void bb_topbar(int w, const char *title = "Bambu Lab") {
+  ui_text(F_X32, title, 40, 54, 42);
   display.fillRect(40, 109, w - 80, 3, INK);
 }
 
@@ -183,11 +183,11 @@ inline void draw_bambu_live(const BambuState &s) {
   if (s.ams) bb_ams(s, g, land ? g.aY : 460);
 }
 
-// 09a / 09d: the notice layout of 04d1 (portrait). Returns the button's y.
-inline int draw_bb_notice(const String &head, const String &sub, const String &body, const String &btn) {
+// 09a / 09d / 10f: the notice layout of 04d1 (portrait). Returns the button's y.
+inline int draw_bb_notice(const String &head, const String &sub, const String &body, const String &btn, const char *title = "Bambu Lab") {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  bb_topbar(W);
+  bb_topbar(W, title);
   ui_text(F_X32, head, 40, 144, 42);
   ui_text(F_B25, sub, 40, 194, 33);
   const int lines = ui_wrap(F_R25, body, 40, 235, 400, 33, 6);  // 09a runs to 5 lines on the device

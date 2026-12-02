@@ -16,7 +16,7 @@
 enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD,
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
-                       SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM,
+                       SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW };  // Settings last
@@ -223,7 +223,7 @@ inline void open_usage() {
   g_usRot = imu_rotation(g_usRot);
   g_usPage = 0;
   g_usNow = true;
-  show(us_paired() ? SCR_USAGE : SCR_USPAIR);
+  show(!us_paired() ? SCR_USPAIR : g_plugged ? SCR_USAGE : SCR_USWARN);  // on battery, 10f first: this screen never sleeps
 }
 
 inline int us_page_count() {
@@ -307,6 +307,7 @@ inline void draw_screen() {
     case SCR_USAGE: draw_usage(); break;
     case SCR_USPAIR: draw_uspair(false); break;
     case SCR_USCONFIRM: draw_uspair(true); break;
+    case SCR_USWARN: draw_uswarn(); break;
     case SCR_WEBSETUP: draw_websetup(); break;
     case SCR_TODO: draw_todo(); break;
     case SCR_TASK: draw_task_editor(); break;
@@ -767,7 +768,7 @@ inline void back() {
   else if (settings_screen(g_screen)) go(settings_parent());
   else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
-  else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_APPS2 || us_screen(g_screen)) go(SCR_APPS);
+  else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || g_screen == SCR_APPS2 || us_screen(g_screen)) go(SCR_APPS);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
   else if (g_screen == SCR_CONTENTS) go(SCR_BOOK);
@@ -970,8 +971,9 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
   if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
-                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
-    if (dx > 0) back();
+                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
+    if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
+    else if (dx > 0) back();
     else if (g_screen == SCR_HOME) go(SCR_APPS);
     else if (g_screen == SCR_APPS) go(SCR_APPS2);
     else if (g_screen == SCR_USAGE) scrolls(1);  // next page: Claude -> Codex
@@ -1042,6 +1044,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_DONE: done_tap(x0, y0); return;
     case SCR_FAILED: failed_tap(x0, y0); return;
     case SCR_BBWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); g_bbWarned = true; show(SCR_BAMBU); } return;
+    case SCR_USWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_USAGE); } return;
     case SCR_BAMBU: if (bb_notice_needed() && in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } return;
     case SCR_NOTE: note_view_tap(x0, y0); return;
     case SCR_DELNOTE:
