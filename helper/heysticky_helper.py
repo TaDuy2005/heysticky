@@ -6,6 +6,10 @@
     heysticky_helper.py check    # print what it reads now
     heysticky_helper.py unpair   # forget the Sticky
 
+Links: the USB cable by default. While running, the helper asks the Sticky over the cable every few seconds whether
+it wants a reading, and sends it signed with the pairing key (HMAC-SHA256; the key itself never crosses again).
+With "Read over Wi-Fi" on in the Sticky's Web setup, the Sticky reads over Wi-Fi instead (no fallback between them).
+
 Security (ROADMAP "AI Usage"): the key and this helper's certificate fingerprint go to the Sticky over the cable only.
 On Wi-Fi the Sticky connects over TLS, accepts only that certificate, and sends the key; anything without the key
 gets nothing. Nothing is announced on the network. Only percentages, reset times and plan names leave the Mac:
@@ -29,6 +33,7 @@ FRESH_S = 55          # a reading this old is read again when the Sticky asks
 CLI_TIMEOUT_S = 25
 USAGE_CMD_EVERY_S = 300  # `claude -p /usage` (the fallback) at most this often
 CH343 = (6790, 21971)    # 1A86:55D3, the Sticky's USB-serial chip
+USB_POLL_S = 5           # calibration knob: how often the cable link asks the Sticky whether it wants a reading
 BIN_DIRS = [os.path.join(HOME, ".local/bin"), os.path.join(HOME, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin",
             os.path.join(HOME, ".npm-global/bin"), os.path.join(HOME, ".bun/bin"), os.path.join(HOME, ".volta/bin")]
 
@@ -297,6 +302,7 @@ def serve() -> None:
         def handle_error(self, request, client_address):  # a failed handshake: one line, not a traceback
             log(f"{client_address[0]} connection failed: {sys.exc_info()[1]!r}")
 
+    threading.Thread(target=usb_loop, args=(Handler.cache,), daemon=True).start()
     srv = Server(("0.0.0.0", PORT), Handler)
     log(f"serving on port {PORT}" + ("" if load_config().get("key") else " (not paired: run pair)"))
     srv.serve_forever()
@@ -318,10 +324,16 @@ def sticky_ports() -> list[str]:
 
 
 class Port:
-    """The Sticky's serial port at 115200, standard library only. Opening it does not restart the Sticky."""
+    """The Sticky's serial port at 115200, standard library only. Opening it does not restart the Sticky.
+    Locked like esptool locks it, so a flash, `pair` and the cable link never talk over each other."""
 
     def __init__(self, path: str):
         self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(self.fd)
+            raise
         a = termios.tcgetattr(self.fd)
         a[0] = a[1] = a[3] = 0
         a[2] = (a[2] & ~(termios.CSIZE | termios.PARENB | termios.CSTOPB | termios.HUPCL)) | termios.CS8 | termios.CREAD | termios.CLOCAL
@@ -363,6 +375,49 @@ def lan_ip() -> str:
         s.close()
 
 
+def wifi_hw(ip: str) -> str:
+    """The hardware address of the interface that holds ip (on macOS, the private Wi-Fi address when that is on).
+    The Sticky pins it in Wi-Fi mode, for networks that drop the Mac's ARP replies."""
+    if not ip:
+        return ""
+    out = subprocess.run(["ifconfig"], capture_output=True, text=True).stdout
+    for block in re.split(r"\n(?=\S)", out):
+        if re.search(rf"\binet {re.escape(ip)}\b", block) and (m := re.search(r"\bether ((?:[0-9a-f]{1,2}:){5}[0-9a-f]{1,2})\b", block)):
+            return ":".join(b.zfill(2) for b in m.group(1).split(":"))
+    return ""
+
+
+def sign(key: str, text: str) -> str:
+    return hmac.new(key.encode(), text.encode(), hashlib.sha256).hexdigest()
+
+
+def usb_loop(cache: Cache) -> None:
+    """The cable link: every few seconds ask each Sticky on USB whether it wants a reading; send it signed."""
+    while True:
+        time.sleep(USB_POLL_S)
+        key = load_config().get("key")
+        ports = sticky_ports() if key else []
+        if not ports:
+            continue
+        ip = lan_ip()
+        addr = f"{ip or '-'} {wifi_hw(ip) or '-'}"
+        for path in ports:
+            try:
+                p = Port(path)
+            except OSError:
+                continue  # busy: a flash, `pair` or a serial monitor that locks it
+            try:
+                p.send(f"HEYSTICKY WANT? {addr} {sign(key, addr)}")
+                if p.wait("HEYSTICKY WANT", 2) == "HEYSTICKY WANT 1" and (data := cache.get()):
+                    body = json.dumps(data, separators=(",", ":"))  # ASCII, one line
+                    p.send(f"HEYSTICKY USAGE {sign(key, body)} {body}")
+                    log(f"usb {os.path.basename(path)} reading sent")
+            except OSError:
+                pass  # unplugged mid-way
+            finally:
+                p.close()
+
+
 def pair() -> int:
     fp = ensure_cert()
     key = secrets.token_hex(32)
@@ -393,7 +448,8 @@ def pair() -> int:
                         said.add("open")
                         print("Found it. On the Sticky, open Apps › AI Usage (it has to be awake).", flush=True)
                     continue
-                p.send(f"HEYSTICKY PAIR {key} {fp} {PORT} {host}.local {lan_ip()} {name}")
+                ip = lan_ip()
+                p.send(f"HEYSTICKY PAIR {key} {fp} {PORT} {host}.local {ip or '-'} {name} {wifi_hw(ip) or '-'}")
                 answer = p.wait("HEYSTICKY ", 2) or ""
                 if answer == "HEYSTICKY NOTOPEN":  # not on AI Usage yet: keep asking until it is
                     if "open" not in said:

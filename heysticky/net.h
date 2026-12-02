@@ -538,6 +538,7 @@ async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad
   slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:BB.name}),ed,del))}
  if(!BB.signed)signin();else if(!BB.sn)printers();else saved()}
 // ---------- AI Usage (06x set up, 06x1 paired): HeySticky Helper on the Mac pairs over the USB cable ----------
+// 06x1 "Read over Wi-Fi" (off by default): off = readings come over the USB cable, on = over Wi-Fi only.
 const HELPER='curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh';
 async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  try{U=await(await api('/api/usage')).json()}catch(e){return alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'))}
@@ -560,7 +561,12 @@ async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  const ago=s=>!U.at?'':(m=>m<1?L('just now','vừa xong'):m<60?m+L(' min ago',' phút trước'):Math.floor(m/60)+L(' h ago',' giờ trước'))(Math.floor((Date.now()/1000-U.at)/60));
  const word=s=>s==='ok'?L('Reading, ','Đang đọc, ')+ago():s==='signin'?L('Sign in on the Mac','Đăng nhập trên Mac'):s==='missing'?L('Not installed','Chưa cài'):s==='error'?L('Couldn\'t read','Không đọc được'):U.reached?'':L('Open AI Usage on the Sticky','Mở Mức dùng AI trên Sticky');
  const row=(k,s)=>E('div',{className:'r'},E('b',{className:'n',textContent:k}),E('small',{textContent:word(s)}));
- slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:U.mac||'Mac'}),del),E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex)))}
+ const wsw=E('input',{type:'checkbox',className:'sw',id:'u-wifi',checked:!!U.wifi});  // saved as it flips
+ wsw.onchange=async()=>{try{if(!(await api('/api/usage/wifi',{on:wsw.checked?1:0})).ok)throw 0}catch(e){wsw.checked=!wsw.checked;alertBox(L('Couldn\'t save','Không lưu được'),'')}};
+ slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:U.mac||'Mac'}),del),
+  E('div',{className:'g',style:'margin-top:14px'},E('div',{className:'r'},E('label',{htmlFor:'u-wifi',className:'n',style:'margin:0;font-size:16px',textContent:L('Read over Wi-Fi','Đọc qua Wi-Fi')}),wsw)),
+  E('p',{className:'sd',textContent:L('Off: the Sticky reads your limits over the USB cable. On: over Wi-Fi only, so it can sit away from the Mac on the same network.','Tắt: Sticky đọc giới hạn qua cáp USB. Bật: chỉ qua Wi-Fi, để Sticky đặt xa Mac trên cùng mạng.')}),
+  E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex)))}
 let A={};
 async function aiLoad(){try{A=await(await api('/api/ai')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
 const SVC={stt:()=>L('Speech-to-text','Giọng nói thành chữ'),nai:()=>L('AI for notes & to-dos','AI cho ghi chú & việc cần làm')};

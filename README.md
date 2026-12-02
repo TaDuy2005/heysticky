@@ -60,8 +60,9 @@ battery it asks you to plug in first.</td>
 <td><img src="assets/screens/ai-usage.png" alt="AI Usage: Claude limits as rings" width="200"></td>
 <td><b>AI Usage.</b> Apps → AI Usage shows your Claude and Codex plan limits as rings, a page each: how much of
 the 5-hour and weekly window is used (or Codex's 30-day window on a free plan), when each resets, and how old the
-reading is. A small helper on your Mac reads them from Claude Code and Codex; pair it once over the USB cable (see
-<a href="#ai-usage-setup">AI Usage setup</a>). It refreshes every minute while the screen is open and turns horizontal
+reading is. A small helper on your Mac reads them from Claude Code and Codex and sends them over the USB cable
+(Wi-Fi is an option in Web setup; see <a href="#ai-usage-setup">AI Usage setup</a>). It refreshes every minute while
+the screen is open and turns horizontal
 like Bambu Lab. The screen doesn't sleep, so on battery it warns you first.</td>
 </tr>
 <tr>
@@ -179,29 +180,35 @@ helper is one Python file (macOS's own Python 3, nothing else to install) that s
 2. On the Sticky open **Apps › AI Usage** and plug it into the Mac with a USB-C **data** cable (charge-only
    cables don't work; the helper says so).
 3. Paste into Terminal (also on the phone page: **Integrations › AI Usage**, with a Copy button; open Web setup on
-   **Home Wi-Fi** so the Mac can reach it):
+   **Home Wi-Fi** so the Mac can open it):
 
    ```bash
    curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh
    ```
 
-4. Tap **Pair** when the Sticky asks "Pair with this Mac?". If macOS asks whether `python3` may accept incoming
-   connections, allow it. The rings appear within a minute.
+4. Tap **Pair** when the Sticky asks "Pair with this Mac?". The rings appear within a minute.
+
+Readings come over the **USB cable** by default: keep the Sticky plugged into the Mac. To read over **Wi-Fi**
+instead (the Sticky away from the Mac, on the same network), turn on **Read over Wi-Fi** on the phone page
+(Integrations › AI Usage); macOS may then ask whether `python3` may accept incoming connections: allow it. One link
+at a time: with Read over Wi-Fi on, the cable isn't used, and the other way round. Office and guest networks that
+keep devices apart don't work in Wi-Fi mode; use the cable there.
 
 Remove it with the same command ending in `| sh -s uninstall`; unpair from the phone page (the bin) to keep the
 helper but forget the Sticky.
 
 **How it stays private:** pairing runs over the cable only: the helper sends the Sticky a random 256-bit key and
-the fingerprint of its own TLS certificate, and nothing about pairing crosses the Wi-Fi. Afterwards the Sticky
-connects to the Mac on your Wi-Fi over TLS, checks that certificate before it sends anything, then sends the key;
-the helper answers nothing without it. Nothing is announced on the network: the Sticky finds the Mac by its own
+the fingerprint of its own TLS certificate, and nothing about pairing crosses the Wi-Fi. Over the cable, each
+reading is signed with that key (HMAC-SHA256), so the Sticky shows only readings from its own Mac and the key never
+crosses again; nothing goes on the network. In Wi-Fi mode the Sticky connects to the Mac over TLS, checks that
+certificate before it sends anything, then sends the key; the helper answers nothing without it. Nothing is announced on the network: the Sticky finds the Mac by its own
 `.local` name. Only percentages, reset times, plan names and the Mac's name leave the Mac, never a sign-in token.
 The helper reads the limits the way [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils) and
 [Agent Jam](https://github.com/alxv2016/agent-jam-sticky) do (Claude Code's `get_usage`, `claude -p /usage`,
 Codex's app-server); the code is HeySticky's own.
 
 **When it can't update:** with the Mac asleep or off, the Sticky keeps the last reading and its "Updated … ago"
-grows; with no reading since it started it shows "Computer not found". On battery the Sticky sleeps as usual and
+grows; with no reading since it started it shows "Plug into your Mac" (cable) or "Computer not found" (Wi-Fi). On battery the Sticky sleeps as usual and
 catches up when you open AI Usage again. The helper logs to `~/.heysticky/helper.log`;
 `python3 ~/.heysticky/heysticky_helper.py check` prints what it reads.
 

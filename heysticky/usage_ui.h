@@ -1,5 +1,6 @@
 // AI Usage screens. Coordinates from Figma: "10 AI Usage — Claude / Codex" (480x800) and their "(horizontal)" copies
-// (800x480, picked by the IMU like Bambu Lab), "10a … (one window)", "10b Computer not found", "10c … not signed in",
+// (800x480, picked by the IMU like Bambu Lab), "10a … (one window)", "10b Computer not found (Wi-Fi mode)",
+// "10b1 Plug into your Mac (cable mode)", "10c … not signed in",
 // and the pairing screens "10d Pair: plug in", "10d1 Pair: plugged in", "10e Pair: confirm" (both orientations).
 // Ring (component UsageWindow): outlined band = the whole window, black arc = share used, from 12 o'clock clockwise.
 #pragma once
@@ -97,12 +98,20 @@ inline void draw_usage() {
   UsNet net;
   usage_now(u, have, net);
   const String mac = cfg_get("us_mac", "Mac");
-  if (!have) {  // nothing read yet: connecting, or the Mac isn't answering (10b)
+  if (!have) {  // nothing read yet: connecting, or the Mac isn't answering (10b Wi-Fi mode, 10b1 cable mode)
     us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
-    if (WiFi.status() != WL_CONNECTED)
-      us_message(TR("No Wi-Fi", "Không có Wi-Fi"), "", TR("The Sticky reads your limits from your Mac over Wi-Fi.", "Sticky đọc giới hạn từ Mac qua Wi-Fi."), "");
+    const bool wifi = us_wifi();
+    if (wifi && WiFi.status() != WL_CONNECTED)
+      us_message(TR("No Wi-Fi", "Không có Wi-Fi"), "", TR("Read over Wi-Fi is on: the Sticky reads your limits from your Mac over Wi-Fi.",
+                                                         "Đọc qua Wi-Fi đang bật: Sticky đọc giới hạn từ Mac qua Wi-Fi."), "");
     else if (net == USN_NONE)
-      us_message(TR("Connecting…", "Đang kết nối…"), "", String(TR("Looking for ", "Đang tìm ")) + mac + TR(" on this Wi-Fi.", " trên Wi-Fi này."), "");
+      us_message(TR("Connecting…", "Đang kết nối…"), "", String(TR("Looking for ", "Đang tìm ")) + mac +
+                 (wifi ? TR(" on this Wi-Fi.", " trên Wi-Fi này.") : TR(" on the USB cable.", " qua cáp USB.")), "");
+    else if (!wifi)
+      us_message(TR("Plug into your Mac", "Cắm vào Mac"), TR("AI Usage reads over the USB cable", "Mức dùng AI đọc qua cáp USB"),
+                 String(TR("Plug the Sticky into ", "Cắm Sticky vào ")) + mac +
+                     TR(" with a USB-C data cable and keep HeySticky Helper running. To read over Wi-Fi instead, turn on Read over Wi-Fi in Web setup.",
+                        " bằng cáp USB-C có truyền dữ liệu và để HeySticky Helper chạy. Muốn đọc qua Wi-Fi, bật Đọc qua Wi-Fi trong Cài đặt qua web."), "");
     else
       us_message(TR("Computer not found", "Không thấy máy tính"), TR("Start HeySticky Helper", "Mở HeySticky Helper"),
                  String(TR("It runs on ", "Ứng dụng chạy trên ")) + mac + TR(", reads your Claude Code and Codex limits and shares them on this Wi-Fi.",
@@ -162,8 +171,8 @@ inline void draw_uspair(bool confirm) {
   ui_battery_pct();
   const bool land = us_land();
   const String title = confirm ? TR("Pair with this Mac?", "Ghép nối với Mac này?") : TR("Pair with your Mac", "Ghép nối với Mac");
-  const String body = confirm ? TR("This Mac wants to send your Claude and Codex limits to the Sticky over Wi-Fi.",
-                                   "Mac này muốn gửi giới hạn Claude và Codex tới Sticky qua Wi-Fi.")
+  const String body = confirm ? TR("This Mac wants to send your Claude and Codex limits to the Sticky over the USB cable.",
+                                   "Mac này muốn gửi giới hạn Claude và Codex tới Sticky qua cáp USB.")
                               : TR("Plug the Sticky into your Mac. Then open Web setup on the Mac, choose AI Usage and paste the command into Terminal.",
                                    "Cắm Sticky vào Mac. Rồi mở Cài đặt qua web trên Mac, chọn Mức dùng AI và dán lệnh vào Terminal.");
   const String label = confirm ? TR("Computer", "Máy tính") : TR("USB cable", "Cáp USB");

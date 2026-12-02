@@ -82,8 +82,9 @@ inline const char *us_ago(long secs, bool vi, char *buf, size_t n) {
   return buf;
 }
 
-// Pairing line from the helper over USB: "HEYSTICKY PAIR <key hex64> <cert sha256 hex64> <port> <host> <ip> <name b64>".
-struct UsPairReq { char key[65] = "", fp[65] = "", host[64] = "", ip[16] = "", name64[96] = ""; int port = 0; };
+// Pairing line from the helper over USB:
+// "HEYSTICKY PAIR <key hex64> <cert sha256 hex64> <port> <host> <ip> <name b64> [<Wi-Fi hardware address>]".
+struct UsPairReq { char key[65] = "", fp[65] = "", host[64] = "", ip[16] = "", name64[96] = "", hw[18] = ""; int port = 0; };
 
 inline bool us_hex64(const char *s) {
   if (strlen(s) != 64) return false;
@@ -94,6 +95,33 @@ inline bool us_hex64(const char *s) {
 
 inline bool us_pair_parse(const char *line, UsPairReq &p) {
   p = UsPairReq();
-  const int got = sscanf(line, "HEYSTICKY PAIR %64s %64s %d %63s %15s %95s", p.key, p.fp, &p.port, p.host, p.ip, p.name64);
-  return got == 6 && us_hex64(p.key) && us_hex64(p.fp) && p.port > 0 && p.port < 65536;
+  const int got = sscanf(line, "HEYSTICKY PAIR %64s %64s %d %63s %15s %95s %17s", p.key, p.fp, &p.port, p.host, p.ip, p.name64, p.hw);
+  return got >= 6 && us_hex64(p.key) && us_hex64(p.fp) && p.port > 0 && p.port < 65536;  // helpers before 1.4 send no address
+}
+
+// "aa:bb:cc:dd:ee:ff" -> 6 bytes ("-" or anything else: false).
+inline bool us_hw_parse(const char *s, uint8_t out[6]) {
+  unsigned v[6];
+  if (strlen(s) != 17 || sscanf(s, "%2x:%2x:%2x:%2x:%2x:%2x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
+  for (int i = 0; i < 6; i++) out[i] = uint8_t(v[i]);
+  return true;
+}
+
+// Cable link (the default), lines from the helper, each signed with HMAC-SHA256 under the pairing key:
+//   "HEYSTICKY WANT? <ip> <hw> <sig of "<ip> <hw>">"   every few seconds: does the Sticky want a reading?
+//   "HEYSTICKY USAGE <sig of json> <json>"            the reading, after the Sticky said "HEYSTICKY WANT 1"
+struct UsWant { char ip[16] = "", hw[18] = "", sig[65] = "", msg[34] = ""; };
+
+inline bool us_want_parse(const char *line, UsWant &w) {
+  w = UsWant();
+  if (sscanf(line, "HEYSTICKY WANT? %15s %17s %64s", w.ip, w.hw, w.sig) != 3 || !us_hex64(w.sig)) return false;
+  snprintf(w.msg, sizeof w.msg, "%s %s", w.ip, w.hw);
+  return true;
+}
+
+inline const char *us_usage_json(const char *line, char sig[65]) {  // the JSON in a USAGE line, or nullptr
+  if (strncmp(line, "HEYSTICKY USAGE ", 16) || strlen(line) < 16 + 64 + 3 || line[80] != ' ') return nullptr;
+  memcpy(sig, line + 16, 64);
+  sig[64] = 0;
+  return us_hex64(sig) ? line + 81 : nullptr;
 }

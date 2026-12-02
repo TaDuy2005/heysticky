@@ -13,6 +13,7 @@ Seeed_GFX display(Seeed_Product::reTerminal_Sticky);
 extern "C" bool verifyRollbackLater() { return true; }  // a new OTA image confirms itself at the end of setup()
 
 void setup() {
+  Serial.setRxBufferSize(2048);  // AI Usage readings arrive as one ~400-byte line, maybe during a screen refresh
   Serial.begin(115200);
   diag_begin();  // before anything that can crash: keeps what the black box holds about the last restart
   power_on_check();  // before anything slow: a start by the button needs the top button held 2 s

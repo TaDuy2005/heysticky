@@ -67,6 +67,24 @@ int main() {
   assert(!us_pair_parse(line, p));  // no port
   snprintf(line, sizeof line, "HEYSTICKY PAIR %s %sZ 8767 h 1.2.3.4 x", k, k);
   assert(!us_pair_parse(line, p));  // fingerprint too long
+  snprintf(line, sizeof line, "HEYSTICKY PAIR %s %s 8767 h 1.2.3.4 x be:ab:f8:b8:ef:88", k, k);
+  uint8_t hw[6];
+  assert(us_pair_parse(line, p) && eq(p.hw, "be:ab:f8:b8:ef:88") && us_hw_parse(p.hw, hw) && hw[0] == 0xbe && hw[5] == 0x88);
+  assert(!us_hw_parse("-", hw) && !us_hw_parse("be:ab:f8:b8:ef", hw) && !us_hw_parse("be:ab:f8:b8:ef:zz", hw));
+
+  // Cable link lines.
+  UsWant w;
+  snprintf(line, sizeof line, "HEYSTICKY WANT? 172.25.1.176 be:ab:f8:b8:ef:88 %s", k);
+  assert(us_want_parse(line, w) && eq(w.msg, "172.25.1.176 be:ab:f8:b8:ef:88") && eq(w.sig, k));
+  snprintf(line, sizeof line, "HEYSTICKY WANT? - - %s", k);
+  assert(us_want_parse(line, w) && eq(w.msg, "- -"));  // no Wi-Fi on the Mac: still signed, nothing saved
+  assert(!us_want_parse("HEYSTICKY WANT? 1.2.3.4 - abc", w));
+  char sig[65];
+  snprintf(line, sizeof line, "HEYSTICKY USAGE %s {\"v\":1}", k);
+  const char *js = us_usage_json(line, sig);
+  assert(js && eq(js, "{\"v\":1}") && eq(sig, k));
+  snprintf(line, sizeof line, "HEYSTICKY USAGE %.63s {\"v\":1}", k);
+  assert(!us_usage_json(line, sig));  // short signature
 
   puts("usage_test: all passed");
 }
