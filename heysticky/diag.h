@@ -15,10 +15,10 @@ constexpr uint32_t BB_MAGIC = 0x48534231;
 constexpr const char *CRASH_FILE = "/logs/crash.txt";
 
 constexpr const char *SCR_NAME[] = {
-    "home", "apps", "websetup", "todo", "task", "date", "time", "deltask", "nosd",
+    "home", "apps", "apps2", "websetup", "todo", "task", "date", "time", "deltask", "nosd",
     "notes", "note", "delnote", "discard",
     "library", "book", "contents", "bookerr", "rdfont", "rdnosd", "listen", "working", "review", "done", "failed",
-    "bambu", "bbwarn",
+    "bambu", "bbwarn", "usage", "uspair", "usconfirm",
     "settings", "config", "temp", "about", "sdcard", "files", "update",
     "langfont", "syslang", "userfont", "sleep", "sound",
     "bugnew", "buggh", "bugmail", "bugreview"};

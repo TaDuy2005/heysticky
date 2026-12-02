@@ -17,6 +17,8 @@ inline bool may_sleep() {
   if (!g_sleepMin || g_webOn || g_ota == OTA_CHECKING || g_ota == OTA_INSTALLING) return false;
   if (g_screen == SCR_LISTEN || g_screen == SCR_WORKING) return false;  // they end by themselves
   if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN) return false;  // Bambu Lab stays live (09a warns on battery)
+  if (g_screen == SCR_USPAIR || g_screen == SCR_USCONFIRM) return false;  // asleep, the Sticky can't hear the helper on USB
+  if (g_screen == SCR_USAGE && g_plugged) return false;  // AI Usage stays live on power; on battery it sleeps as usual
   return millis() - g_lastInput >= g_sleepMin * 60000UL;
 }
 

@@ -241,6 +241,7 @@ input.sw:checked{background:#000}input.sw:checked:before{left:25px;background:#f
 .ps{display:flex;align-items:center;gap:8px;margin-top:14px;border:2px solid #000;border-radius:8px;padding:10px 10px 10px 14px}.ps b{flex:1;font-weight:600;overflow-wrap:anywhere}
 .ib{flex:none;width:40px;height:40px;border:2px solid #000;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;padding:0}
 .pf{margin-top:14px;border:2px solid #000;border-radius:12px;padding:16px}
+.st{font-size:13px;font-weight:700;margin:0 0 10px}.cmd{border:1.5px solid #000;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.4;word-break:break-all;margin:0 0 12px}
 .adv summary{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;margin-top:14px;cursor:pointer;list-style:none}.adv summary::-webkit-details-marker{display:none}
 .adv summary:after{content:'›';font-size:22px;font-weight:400;line-height:1}.adv[open] summary:after{transform:rotate(90deg)}.adv .gr{opacity:.4}
 .lb{display:flex;align-items:center;gap:6px;position:relative;margin:10px 0 6px}.lb label{margin:0}.tg .lb{margin:0}
@@ -286,6 +287,7 @@ select{width:100%;height:47px;font:inherit;padding:0 40px 0 14px;border:2px soli
 <div class="c" id="v-stt" hidden></div>
 <div class="c" id="v-nai" hidden></div>
 <div class="c" id="v-bbl" hidden></div>
+<div class="c" id="v-usg" hidden></div>
 <div class="c" id="v-todo" hidden></div>
 <div class="c" id="v-task" hidden></div>
 <div class="c" id="v-notes" hidden></div>
@@ -320,10 +322,10 @@ async function load(){try{S=await(await api('/api/status')).json()}catch(e){retu
 function go(v,d){view=v;det=d||'';dirty=()=>false;
  if(v==='setup')counts();if(v==='todo')todoView();if(v==='task')taskView();if(v==='notes')notesView();if(v==='reader')readerView();if(v==='books')booksView();if(v==='rfonts')rfontsView();if(v==='note')noteView();if(v==='noteed')noteEdView();if(v==='bug')bugView();
  if(v==='profile'){$('name').value=S.name||'';$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=L('✓  Save to Sticky','✓  Lưu vào Sticky')}
- if(v==='fonts')fontsView();if(v==='addfont')addView();if(v==='integ')integView();if(v==='ai')aiView();if(v==='stt'||v==='nai')svcView(v);if(v==='bbl')bblView();
+ if(v==='fonts')fontsView();if(v==='addfont')addView();if(v==='integ')integView();if(v==='ai')aiView();if(v==='stt'||v==='nai')svcView(v);if(v==='bbl')bblView();if(v==='usg')usgView();
  render();scrollTo(0,0)}
 // Each page opened gets a history entry, so the phone's swipe back (and ‹, and "done" returns) all go up one page.
-const UP={bbl:'integ',books:'reader',rfonts:'reader',det:'wifi',addfont:'fonts',ai:'integ',stt:'ai',nai:'ai',task:'todo',note:'notes'};
+const UP={bbl:'integ',usg:'integ',books:'reader',rfonts:'reader',det:'wifi',addfont:'fonts',ai:'integ',stt:'ai',nai:'ai',task:'todo',note:'notes'};
 function nav(v,d){history.pushState(null,'');go(v,d)}
 // A form with unsaved changes asks first (06p2 / 06r2): the back step is undone until Discard.
 addEventListener('popstate',()=>{if(dirty()){history.pushState(null,'');alertBox(L('Discard changes?','Bỏ thay đổi?'),L('Your changes won’t be saved.','Thay đổi sẽ không được lưu.'),L('Discard','Bỏ'),()=>{dirty=()=>false;history.back()});return}
@@ -343,9 +345,9 @@ function row(n,o){const joining=S.join&&S.join.state==='busy'&&S.join.ssid===n.s
 
 function render(){
  const cur=S.cur?S.cur.ssid:'';
- for(const v of['setup','profile','wifi','det','fonts','addfont','integ','ai','stt','nai','bbl','todo','task','notes','note','noteed','reader','books','rfonts','bug'])$('v-'+v).hidden=v!==view;
+ for(const v of['setup','profile','wifi','det','fonts','addfont','integ','ai','stt','nai','bbl','usg','todo','task','notes','note','noteed','reader','books','rfonts','bug'])$('v-'+v).hidden=v!==view;
  $('back').hidden=view==='setup';$('sub').hidden=view!=='setup';
- $('ttl').textContent={setup:L('HeySticky setup','Cài đặt HeySticky'),profile:L('Profile','Hồ sơ'),wifi:'Wi-Fi',det,fonts:L('Font book','Sổ tay phông chữ'),addfont:L('Add font','Thêm phông'),integ:L('Integrations','Tích hợp'),ai:'AI',bbl:'Bambu Lab',stt:SVC.stt(),nai:SVC.nai(),
+ $('ttl').textContent={setup:L('HeySticky setup','Cài đặt HeySticky'),profile:L('Profile','Hồ sơ'),wifi:'Wi-Fi',det,fonts:L('Font book','Sổ tay phông chữ'),addfont:L('Add font','Thêm phông'),integ:L('Integrations','Tích hợp'),ai:'AI',bbl:'Bambu Lab',usg:L('AI Usage','Mức dùng AI'),stt:SVC.stt(),nai:SVC.nai(),
   todo:L('To-do','Việc cần làm'),task:det==='new'?L('New task','Việc mới'):L('Edit task','Sửa việc'),notes:L('Notes','Ghi chú'),note:L('Note','Ghi chú'),noteed:det==='new'?L('New note','Ghi chú mới'):L('Edit note','Sửa ghi chú'),reader:L('Reader','Đọc sách'),books:L('Books','Sách'),rfonts:L('Fonts','Phông chữ'),
   bug:L('Report a bug','Báo lỗi')}[view];
  const t=$('ttl');let z=26;t.style.fontSize='';while(t.scrollWidth>t.clientWidth&&z>16)t.style.fontSize=--z+'px';  // long titles shrink to fit
@@ -492,7 +494,7 @@ function addView(){FF={};const v=$('v-addfont'),nm=E('input',{id:'fname',maxLeng
   E('p',{className:'note',style:'margin:0',textContent:L('Numbers on Home and the clock keep the built-in font.','Số trên Trang chủ và đồng hồ vẫn dùng phông có sẵn.')}),upb,msg)}
 // ---------- Integrations (06g) + AI (06h). Notion, Home Assistant and Remote access come in Phase 3. ----------
 function integView(){const r=(t,v)=>{const b=E('button',{className:'r'},E('b',{className:'n',textContent:t}),E('span',{className:'ch',textContent:'›'}));b.onclick=()=>nav(v);return b};
- $('v-integ').replaceChildren(E('div',{className:'g'},r('AI','ai'),r('Bambu Lab','bbl')))}
+ $('v-integ').replaceChildren(E('div',{className:'g'},r('AI','ai'),r('Bambu Lab','bbl'),r(L('AI Usage','Mức dùng AI'),'usg')))}
 // ---------- Bambu Lab (06w–06w3): sign in (password once, then a code if Bambu asks), choose the printer, signed in ----------
 let BB={};
 async function bbLoad(){try{BB=await(await api('/api/bambu')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
@@ -535,6 +537,30 @@ async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad
   del.onclick=()=>alertBox(L('Sign out of Bambu Lab?','Đăng xuất Bambu Lab?'),L('The Sticky forgets the sign-in and the printer.','Sticky sẽ quên đăng nhập và máy in.'),L('Sign out','Đăng xuất'),async()=>{try{await api('/api/bambu/out',{x:1})}catch(e){}await bbLoad();signin()});
   slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:BB.name}),ed,del))}
  if(!BB.signed)signin();else if(!BB.sn)printers();else saved()}
+// ---------- AI Usage (06x set up, 06x1 paired): HeySticky Helper on the Mac pairs over the USB cable ----------
+const HELPER='curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh';
+async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
+ try{U=await(await api('/api/usage')).json()}catch(e){return alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'))}
+ const desc=E('p',{className:'sd'}),slot=E('div');
+ v.append(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('MAC HELPER','HELPER CHO MAC')}),desc,slot));
+ if(!U.paired){desc.textContent=L('See your Claude and Codex plan limits on the Sticky. HeySticky Helper runs on your Mac, reads them and shares them with this Sticky only.','Xem giới hạn gói Claude và Codex trên Sticky. HeySticky Helper chạy trên Mac, đọc các giới hạn và chỉ chia sẻ với Sticky này.');
+  const copy=E('button',{type:'button',className:'k',style:'margin-top:0',textContent:L('Copy command','Sao chép lệnh')});
+  copy.onclick=()=>{const t=E('textarea',{value:HELPER});document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}t.remove();  // http page: no navigator.clipboard
+   copy.textContent=ok?L('Copied','Đã sao chép'):L('Select and copy it','Hãy chọn và sao chép');setTimeout(()=>copy.textContent=L('Copy command','Sao chép lệnh'),2000)};
+  slot.replaceChildren(E('div',{className:'pf'},
+   E('p',{className:'st',textContent:L('1. Plug the Sticky into your Mac with a USB-C data cable.','1. Cắm Sticky vào Mac bằng cáp USB-C có truyền dữ liệu.')}),
+   E('p',{className:'st',textContent:L('2. In Terminal on your Mac, paste:','2. Trong Terminal trên Mac, dán:')}),
+   E('p',{className:'cmd',textContent:HELPER}),copy,
+   E('p',{className:'st',style:'margin:12px 0 0',textContent:L('3. Tap Pair on the Sticky. It then shows your limits.','3. Nhấn Ghép nối trên Sticky. Sticky sẽ hiện giới hạn của bạn.')})),
+   E('p',{className:'sd',textContent:L('Pairing runs over the cable, so nobody on this Wi-Fi can join in.','Việc ghép nối chạy qua cáp, nên không ai trên Wi-Fi này có thể chen vào.')}),
+   E('p',{className:'sd',textContent:L('To remove the helper, run the command with uninstall at the end: … | sh -s uninstall','Để gỡ helper, chạy lệnh với uninstall ở cuối: … | sh -s uninstall')}));return}
+ desc.textContent=L('Paired with this Mac. The bin unpairs it; the helper stays on the Mac until you run uninstall.','Đã ghép nối với Mac này. Nút thùng rác hủy ghép nối; helper vẫn ở trên Mac đến khi bạn chạy uninstall.');
+ const del=E('button',{className:'ib',ariaLabel:L('Unpair','Hủy ghép nối')},H(svg(20,'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')));
+ del.onclick=()=>alertBox(L('Unpair this Mac?','Hủy ghép nối Mac này?'),L('The Sticky and the helper forget each other. Pair again over the cable to see your limits.','Sticky và helper sẽ quên nhau. Ghép nối lại qua cáp để xem giới hạn.'),L('Unpair','Hủy ghép nối'),async()=>{try{await api('/api/usage/unpair',{x:1})}catch(e){}usgView()});
+ const ago=s=>!U.at?'':(m=>m<1?L('just now','vừa xong'):m<60?m+L(' min ago',' phút trước'):Math.floor(m/60)+L(' h ago',' giờ trước'))(Math.floor((Date.now()/1000-U.at)/60));
+ const word=s=>s==='ok'?L('Reading, ','Đang đọc, ')+ago():s==='signin'?L('Sign in on the Mac','Đăng nhập trên Mac'):s==='missing'?L('Not installed','Chưa cài'):s==='error'?L('Couldn\'t read','Không đọc được'):U.reached?'':L('Open AI Usage on the Sticky','Mở Mức dùng AI trên Sticky');
+ const row=(k,s)=>E('div',{className:'r'},E('b',{className:'n',textContent:k}),E('small',{textContent:word(s)}));
+ slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:U.mac||'Mac'}),del),E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex)))}
 let A={};
 async function aiLoad(){try{A=await(await api('/api/ai')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
 const SVC={stt:()=>L('Speech-to-text','Giọng nói thành chữ'),nai:()=>L('AI for notes & to-dos','AI cho ghi chú & việc cần làm')};

@@ -381,17 +381,22 @@ def pair() -> int:
                         print("Found it. On the Sticky, open Apps › AI Usage (it has to be awake).", flush=True)
                     continue
                 p.send(f"HEYSTICKY PAIR {key} {fp} {PORT} {host}.local {lan_ip()} {name}")
-                print("Tap Pair on the Sticky.", flush=True)
-                answer = p.wait("HEYSTICKY ", 90) or ""
+                answer = p.wait("HEYSTICKY ", 2) or ""
+                if answer == "HEYSTICKY NOTOPEN":  # not on AI Usage yet: keep asking until it is
+                    if "open" not in said:
+                        said.add("open")
+                        print("Found it. On the Sticky, open Apps › AI Usage.", flush=True)
+                    continue
+                if not answer:  # 10e is up: the Sticky answers when Pair or Cancel is tapped
+                    print("Tap Pair on the Sticky.", flush=True)
+                    answer = p.wait("HEYSTICKY ", 90) or ""
                 if answer == "HEYSTICKY PAIRED":
                     cfg = load_config()
                     cfg["key"] = key
                     save_config(cfg)
                     print("Paired. The Sticky now shows your limits.", flush=True)
                     return 0
-                print({"HEYSTICKY CANCELLED": "Cancelled on the Sticky.",
-                       "HEYSTICKY NOTOPEN": "The Sticky isn't on AI Usage. Open Apps › AI Usage and run this again."}
-                      .get(answer, "No answer from the Sticky."), flush=True)
+                print("Cancelled on the Sticky." if answer == "HEYSTICKY CANCELLED" else "No answer from the Sticky.", flush=True)
                 return 1
             finally:
                 p.close()

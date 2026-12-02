@@ -13,16 +13,17 @@ constexpr uint8_t ROT_LAND_POS = 0, ROT_LAND_NEG = 2;
 constexpr float IMU_TILT_RATIO = 1.4f;    // the long-edge axis must beat the other one by this much
 inline uint8_t g_bbRot = 1;
 
-// 1 = portrait; 0 / 2 = horizontal. Keeps the last answer while it lies flat or turns.
-inline uint8_t bb_rotation() {
+// 1 = portrait; 0 / 2 = horizontal. Keeps the last answer while it lies flat or turns. Bambu Lab and AI Usage turn.
+inline uint8_t imu_rotation(uint8_t last) {
   if (set_rotlock()) return 1;
   int16_t a[3];
-  if (!hw_imu_read(a)) return g_bbRot;
+  if (!hw_imu_read(a)) return last;
   const float l = a[IMU_LAND_AXIS], p = a[1 - IMU_LAND_AXIS];
   if (fabsf(l) > fabsf(p) * IMU_TILT_RATIO && fabsf(l) > 8000) return l > 0 ? ROT_LAND_POS : ROT_LAND_NEG;  // 8000 = ~0.5 g
   if (fabsf(p) > fabsf(l) * IMU_TILT_RATIO && fabsf(p) > 8000) return 1;
-  return g_bbRot;
+  return last;
 }
+inline uint8_t bb_rotation() { return imu_rotation(g_bbRot); }
 
 // ---------- layout ----------
 struct BbGeo {

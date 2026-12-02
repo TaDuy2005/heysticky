@@ -1,0 +1,193 @@
+// AI Usage screens. Coordinates from Figma: "10 AI Usage — Claude / Codex" (480x800) and their "(horizontal)" copies
+// (800x480, picked by the IMU like Bambu Lab), "10a … (one window)", "10b Computer not found", "10c … not signed in",
+// and the pairing screens "10d Pair: plug in", "10d1 Pair: plugged in", "10e Pair: confirm" (both orientations).
+// Ring (component UsageWindow): outlined band = the whole window, black arc = share used, from 12 o'clock clockwise.
+#pragma once
+#include "ui.h"
+#include "bambu_ui.h"  // imu_rotation, bb_pill
+#include "usage.h"
+
+inline uint8_t g_usRot = 1;  // 1 portrait, 0 / 2 horizontal
+inline int g_usPage = 0;     // which provider page (Claude first)
+struct UsBtn { int x = 0, y = 0, w = 0, h = 0; };
+inline UsBtn g_usBtnA, g_usBtnB;  // the buttons drawn on 10d / 10e, for taps
+
+inline bool us_land() { return display.width() > display.height(); }
+
+inline int us_wrap(const Font &f, const String &s, int x, int y, int w, int lineH) {  // returns the y under the text
+  return y + lineH * ui_wrap(f, s, x, y, w, lineH, 8);
+}
+
+inline void us_frame(const String &title, const char *pill) {
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  const int w = display.width();
+  ui_text(F_X32, title, 40, 54, 42);
+  display.fillRect(40, 109, w - 80, 3, INK);
+  if (pill && *pill) bb_pill(w, pill, false);
+}
+
+// ---------- the ring ----------
+inline void us_ring(int cx, int cy, int r, int band, int pct) {
+  display.drawArc(cx, cy, r, r - 3, 0, 360, INK, PAPER, false);                  // band outline, outer edge
+  display.drawArc(cx, cy, r - band + 3, r - band, 0, 360, INK, PAPER, false);    // inner edge
+  if (pct > 0) display.drawArc(cx, cy, r, r - band, 270, 270 + pct * 360 / 100, INK, PAPER, false);
+}
+
+// One window at (x, y): the ring, then window / "Resets in" / countdown / clock time beside it.
+inline void us_window(const UsWindow &w, int x, int y) {
+  const bool land = us_land();
+  const int d = land ? 168 : 200, band = land ? 24 : 26, ix = x + d + (land ? 20 : 24), iy = y + (land ? 11 : 38);
+  char name[24], left[24], when[32];
+  const time_t now = time(nullptr);
+  const bool clock = now > 1600000000L;
+  const bool renewed = w.reset && clock && w.reset <= now;  // the window started over after this reading
+  us_ring(x + d / 2, y + d / 2, d / 2, band, renewed ? 0 : w.pct);
+  ui_text(land ? F_X42 : F_X48, renewed ? String("--") : String(w.pct) + "%", x + d / 2, y + d / 2 - (land ? 29 : 31), land ? 58 : 62, AL_CENTER);
+  ui_text(F_B25, us_window_name(w.mins, g_vi, name, sizeof name), ix, iy, 33);
+  ui_text(F_R20, renewed ? TR("Renewed", "Đã làm mới") : TR("Resets in", "Làm mới sau"), ix, iy + 51, 26);
+  String cd = "--", at = "";
+  if (!w.reset) at = TR("not started", "chưa bắt đầu");
+  else if (clock && !renewed) {
+    tm t;
+    const time_t r = w.reset;
+    localtime_r(&r, &t);
+    cd = us_left(w.reset - now, g_vi, left, sizeof left);
+    at = us_when(t, w.reset - now, g_vi, when, sizeof when);
+  }
+  ui_text(F_X30, cd, ix, iy + 79, 40);
+  ui_text(F_R20, at, ix, iy + 121, 26);
+}
+
+// ---------- pages ----------
+inline int us_pages(const UsReading &u, const UsProvider **list) {
+  int n = 0;
+  if (u.claude.state != US_MISSING) list[n++] = &u.claude;
+  if (u.codex.state != US_MISSING) list[n++] = &u.codex;
+  return n;
+}
+
+inline void us_footer(const UsReading &u, bool have, int page, int pages) {
+  char b[48];
+  const time_t now = time(nullptr);
+  const String ago = have && u.at && now > 1600000000L ? String(us_ago(now - u.at, g_vi, b, sizeof b)) : String("");
+  if (us_land()) {
+    ui_text(F_R20, ago, 40, 444, 26);
+    if (pages > 1) ui_text(F_R20, String(page + 1) + "/" + pages, 760, 444, 26, AL_RIGHT);
+  } else {
+    ui_text(F_R20, ago, W / 2, 712, 26, AL_CENTER);
+    if (pages > 1) ui_page_counter(String(page + 1) + "/" + pages);
+  }
+}
+
+// Title, bold line, body, small line: 09d / 10b / 10c layout.
+inline void us_message(const String &title, const String &sub, const String &body, const String &small) {
+  const bool land = us_land();
+  const int w = land ? 720 : 400;
+  int y = us_wrap(F_X32, title, 40, 144, w, 42) + 8;
+  if (sub.length()) y = us_wrap(F_B25, sub, 40, y, w, 33) + 8;
+  if (body.length()) y = us_wrap(F_R25, body, 40, y, w, 33) + 24;
+  if (small.length()) ui_text(F_R20, small, 40, y, 26);
+}
+
+inline void draw_usage() {
+  if (display.getRotation() != g_usRot) display.setRotation(g_usRot);
+  UsReading u;
+  bool have;
+  UsNet net;
+  usage_now(u, have, net);
+  const String mac = cfg_get("us_mac", "Mac");
+  if (!have) {  // nothing read yet: connecting, or the Mac isn't answering (10b)
+    us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
+    if (WiFi.status() != WL_CONNECTED)
+      us_message(TR("No Wi-Fi", "Không có Wi-Fi"), "", TR("The Sticky reads your limits from your Mac over Wi-Fi.", "Sticky đọc giới hạn từ Mac qua Wi-Fi."), "");
+    else if (net == USN_NONE)
+      us_message(TR("Connecting…", "Đang kết nối…"), "", String(TR("Looking for ", "Đang tìm ")) + mac + TR(" on this Wi-Fi.", " trên Wi-Fi này."), "");
+    else
+      us_message(TR("Computer not found", "Không thấy máy tính"), TR("Start HeySticky Helper", "Mở HeySticky Helper"),
+                 String(TR("It runs on ", "Ứng dụng chạy trên ")) + mac + TR(", reads your Claude Code and Codex limits and shares them on this Wi-Fi.",
+                                                                         ", đọc giới hạn Claude Code và Codex rồi chia sẻ qua Wi-Fi này."), "");
+    return;
+  }
+  const UsProvider *list[2];
+  const int pages = us_pages(u, list);
+  if (!pages) {
+    us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
+    us_message(TR("Nothing to show", "Chưa có gì để hiện"), "", String(TR("Neither Claude Code nor Codex is installed on ", "Chưa cài Claude Code hay Codex trên ")) + mac + ".", "");
+    return;
+  }
+  g_usPage = constrain(g_usPage, 0, pages - 1);
+  const UsProvider &p = *list[g_usPage];
+  const bool claude = &p == &u.claude;
+  us_frame(claude ? "Claude" : "Codex", p.state == US_OK ? p.plan : nullptr);
+  if (p.state == US_OK) {
+    const bool land = us_land();
+    for (int i = 0; i < p.n; i++) us_window(p.w[i], land ? (i ? 432 : 40) : 40, land ? 176 : 144 + i * 276);
+    if (p.n > 1) {
+      if (land) display.fillRect(409, 160, 2, 200, INK);
+      else display.fillRect(40, 382, 400, 2, INK);
+    } else if (land) ui_wrap(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 432, 247, 328, 26, 2);
+    else ui_text(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 40, 380, 26);
+  } else if (p.state == US_SIGNIN) {
+    us_message(claude ? TR("Claude Code not signed in", "Claude Code chưa đăng nhập") : TR("Codex not signed in", "Codex chưa đăng nhập"),
+               TR("Sign in on your Mac", "Đăng nhập trên Mac"),
+               claude ? TR("In Terminal, run claude, then type /login.", "Trong Terminal, chạy claude rồi gõ /login.")
+                      : TR("In Terminal, run codex login.", "Trong Terminal, chạy codex login."), "");
+  } else {
+    us_message(claude ? TR("Couldn't read Claude Code", "Không đọc được Claude Code") : TR("Couldn't read Codex", "Không đọc được Codex"), "",
+               TR("HeySticky Helper tries again in a minute.", "HeySticky Helper sẽ thử lại sau một phút."), "");
+  }
+  us_footer(u, have, g_usPage, pages);
+}
+
+// ---------- pairing (10d, 10d1, 10e) ----------
+// The bordered box with a small label over a big value ("USB cable: Plugged in", "Computer: MacBook Air").
+inline int us_box(int x, int y, int w, const String &label, const String &value) {
+  const bool land = us_land();
+  const int h = land ? 102 : 115;
+  ui_card(x, y, w, h, 12, 2);
+  ui_text(F_R20, label, x + 20, y + 16, 26);
+  ui_text(land ? F_X30 : F_X40, ui_fit(land ? F_X30 : F_X40, value, w - 40), x + 20, y + 44, land ? 40 : 53);
+  return y + h;
+}
+
+inline void us_btn(UsBtn &b, int x, int y, int w, bool filled, const String &label) {
+  b = {x, y, w, 72};
+  ui_button(x, y, w, 72, filled, nullptr, label);
+}
+
+inline void draw_uspair(bool confirm) {
+  if (display.getRotation() != g_usRot) display.setRotation(g_usRot);
+  us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
+  ui_battery_pct();
+  const bool land = us_land();
+  const String title = confirm ? TR("Pair with this Mac?", "Ghép nối với Mac này?") : TR("Pair with your Mac", "Ghép nối với Mac");
+  const String body = confirm ? TR("This Mac wants to send your Claude and Codex limits to the Sticky over Wi-Fi.",
+                                   "Mac này muốn gửi giới hạn Claude và Codex tới Sticky qua Wi-Fi.")
+                              : TR("Plug the Sticky into your Mac. Then open Web setup on the Mac, choose AI Usage and paste the command into Terminal.",
+                                   "Cắm Sticky vào Mac. Rồi mở Cài đặt qua web trên Mac, chọn Mức dùng AI và dán lệnh vào Terminal.");
+  const String label = confirm ? TR("Computer", "Máy tính") : TR("USB cable", "Cáp USB");
+  const String value = confirm ? g_usAskName : g_plugged ? TR("Plugged in", "Đã cắm") : TR("Not plugged in", "Chưa cắm");
+  const String hint = confirm ? TR("Tap Pair only if you just ran the command on it.", "Chỉ nhấn Ghép nối nếu bạn vừa chạy lệnh trên Mac này.")
+                      : g_plugged ? TR("Now run the command on your Mac.", "Giờ hãy chạy lệnh trên Mac.")
+                                  : TR("Use a data cable. Charge-only cables don't work.", "Dùng cáp có truyền dữ liệu. Cáp chỉ sạc sẽ không dùng được.");
+  g_usBtnB = UsBtn();
+  if (land) {  // text left, box and buttons right (10e: the hint goes left too)
+    int y = us_wrap(F_X32, title, 40, 140, 380, 42) + 8;
+    y = us_wrap(F_R20, body, 40, y, 380, 28);
+    if (confirm) us_wrap(F_R20, hint, 40, y + 16, 380, 28);
+    int ry = us_box(448, 140, 312, label, value) + 10;
+    if (!confirm) ry = us_wrap(F_R20, hint, 448, ry, 312, 26) + 10;
+    us_btn(g_usBtnA, 448, ry, 312, true, confirm ? TR("Pair", "Ghép nối") : TR("Open Web setup", "Mở Cài đặt qua web"));
+    if (confirm) us_btn(g_usBtnB, 448, ry + 84, 312, false, TR("Cancel", "Hủy"));
+  } else {
+    int y = us_wrap(F_X32, title, 40, 144, 400, 42) + 8;
+    y = us_wrap(F_R25, body, 40, y, 400, 33) + 24;
+    y = us_box(40, y, 400, label, value) + 8;
+    y = us_wrap(F_R20, hint, 40, y, 400, 26) + 16;
+    us_btn(g_usBtnA, 40, y, 400, true, confirm ? TR("Pair", "Ghép nối") : TR("Open Web setup", "Mở Cài đặt qua web"));
+    if (confirm) us_btn(g_usBtnB, 40, y + 84, 400, false, TR("Cancel", "Hủy"));
+  }
+}
+
+inline bool us_hit(const UsBtn &b, int x, int y) { return b.w && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }

@@ -46,6 +46,7 @@ void loop() {
   if (ota_loop() && g_screen == SCR_UPDATE) g_redraw = true;
   screens_loop();
   bambu_loop();
+  usage_loop();
   phone_loop();
   power_loop();
   delay(5);
