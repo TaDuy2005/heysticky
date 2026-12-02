@@ -29,6 +29,13 @@ inline void us_frame(const String &title, const char *pill) {
   if (pill && *pill) bb_pill(w, pill, false);
 }
 
+// 10h / 10h1 (Wi-Fi mode): a black square left of the plan pill, white Wi-Fi or plug for the link the reading came over.
+inline void us_link(const char *pill, bool cable) {
+  const int w = display.width(), x = (pill && *pill ? w - 40 - ui_width(F_B22, pill) - 24 - 12 : w - 40) - 37;
+  display.fillRoundRect(x, 56, 37, 37, 8, INK);
+  ui_icon(cable ? ICON_CABLE : ICON_WIFI, x + 4, cable ? 60 : 61, PAPER);  // the Wi-Fi glyph sits high in its 28 px box
+}
+
 // ---------- the ring ----------
 inline void us_ring(int cx, int cy, int r, int band, int pct) {
   display.drawArc(cx, cy, r, r - 3, 0, 360, INK, PAPER, false);                  // band outline, outer edge
@@ -151,6 +158,7 @@ inline void draw_usage() {
   const UsProvider &p = *list[g_usPage];
   const bool claude = &p == &u.claude;
   us_frame(claude ? "Claude" : "Codex", p.state == US_OK ? p.plan : nullptr);
+  if (us_wifi()) us_link(p.state == US_OK ? p.plan : nullptr, u.cable);
   if (p.state == US_OK) {
     const bool land = us_land();
     for (int i = 0; i < p.n; i++) us_window(p.w[i], land ? (i ? 432 : 40) : 40, land ? 176 : 144 + i * 276);

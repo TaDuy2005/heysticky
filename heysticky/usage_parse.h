@@ -11,7 +11,7 @@ enum UsState : uint8_t { US_NONE, US_OK, US_SIGNIN, US_MISSING, US_ERROR };
 
 struct UsWindow { int mins = 0, pct = 0; long reset = 0; };  // reset 0 = the window hasn't started
 struct UsProvider { UsState state = US_NONE; char plan[16] = ""; UsWindow w[2]; int n = 0; };
-struct UsReading { long at = 0; char mac[48] = ""; UsProvider claude, codex; };
+struct UsReading { long at = 0; char mac[48] = ""; UsProvider claude, codex; bool cable = false; };  // cable: the link it came over (set by usage.h)
 
 inline UsState us_state(const char *s) {
   if (!s) return US_NONE;

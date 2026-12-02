@@ -270,7 +270,7 @@ inline void us_task(void *) {
       fails = r == USN_NOTFOUND ? min<uint8_t>(fails + 1, US_FAILS_SHOWN) : 0;  // a slip right after Wi-Fi joins: retry soon, keep "Connecting…"
       xSemaphoreTake(g_usLock, portMAX_DELAY);
       if (r != USN_NOTFOUND || fails == US_FAILS_SHOWN) g_usNet = r;
-      if (r == USN_OK) { g_us = u; g_usHave = true; }
+      if (r == USN_OK) { u.cable = cable; g_us = u; g_usHave = true; }
       xSemaphoreGive(g_usLock);
       g_usDirty = true;
       Serial.printf("[usage] fetch %d over %s, claude %d, codex %d\n", r, cable ? "cable" : "Wi-Fi", u.claude.state, u.codex.state);
