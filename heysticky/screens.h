@@ -223,7 +223,8 @@ inline void open_usage() {
   g_usRot = imu_rotation(g_usRot);
   g_usPage = 0;
   g_usNow = true;
-  show(!us_paired() ? SCR_USPAIR : g_plugged ? SCR_USAGE : SCR_USWARN);  // on battery, 10f first: this screen never sleeps
+  // Wi-Fi mode on battery: 10f first (the screen never sleeps). Cable mode: on battery nothing updates and it sleeps.
+  show(!us_paired() ? SCR_USPAIR : g_plugged || !us_wifi() ? SCR_USAGE : SCR_USWARN);
 }
 
 inline int us_page_count() {
@@ -253,8 +254,9 @@ inline void usage_loop() {
     const uint8_t r = imu_rotation(g_usRot);
     if (r != g_usRot) { g_usRot = r; Serial.printf("[usage] rotation %d\n", r); drawn = millis(); show(g_screen); return; }
     ui_battery_pct();
-    if (g_screen == SCR_USPAIR && g_plugged != plugged) {  // 10d <-> 10d1
+    if ((g_screen == SCR_USPAIR || (g_screen == SCR_USAGE && !us_wifi())) && g_plugged != plugged) {  // 10d <-> 10d1, 10 <-> 10b1
       plugged = g_plugged;
+      if (g_plugged) g_usNow = true;  // cable back in: read now
       draw_screen();
       ui_partial(0, 0, display.width(), display.height());
     }

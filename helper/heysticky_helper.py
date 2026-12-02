@@ -331,18 +331,27 @@ class Port:
         self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         try:
             fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            os.close(self.fd)
+            a = termios.tcgetattr(self.fd)
+            a[0] = a[1] = a[3] = 0
+            a[2] = (a[2] & ~(termios.CSIZE | termios.PARENB | termios.CSTOPB | termios.HUPCL)) | termios.CS8 | termios.CREAD | termios.CLOCAL
+            a[4] = a[5] = termios.B115200
+            termios.tcsetattr(self.fd, termios.TCSANOW, a)
+        except (OSError, termios.error):
+            os.close(self.fd)  # never keep the lock on a port we couldn't set up
             raise
-        a = termios.tcgetattr(self.fd)
-        a[0] = a[1] = a[3] = 0
-        a[2] = (a[2] & ~(termios.CSIZE | termios.PARENB | termios.CSTOPB | termios.HUPCL)) | termios.CS8 | termios.CREAD | termios.CLOCAL
-        a[4] = a[5] = termios.B115200
-        termios.tcsetattr(self.fd, termios.TCSANOW, a)
         self.buf = b""
 
     def send(self, line: str) -> None:
-        os.write(self.fd, (line + "\n").encode())
+        """All of it, then wait until it has left: closing a non-blocking port right after a write can drop the rest
+        (a reading arrived cut short and failed its signature check)."""
+        data = (line + "\n").encode()
+        while data:
+            select.select([], [self.fd], [], 1)
+            try:
+                data = data[os.write(self.fd, data):]
+            except BlockingIOError:
+                pass
+        termios.tcdrain(self.fd)
 
     def wait(self, prefix: str, secs: float) -> str | None:
         """The first line starting with prefix within secs (the Sticky's own log lines are skipped)."""
@@ -404,15 +413,17 @@ def usb_loop(cache: Cache) -> None:
         for path in ports:
             try:
                 p = Port(path)
-            except OSError:
-                continue  # busy: a flash, `pair` or a serial monitor that locks it
+            except (OSError, termios.error):
+                continue  # busy (a flash, `pair` or a serial monitor that locks it) or just unplugged
             try:
                 p.send(f"HEYSTICKY WANT? {addr} {sign(key, addr)}")
                 if p.wait("HEYSTICKY WANT", 2) == "HEYSTICKY WANT 1" and (data := cache.get()):
                     body = json.dumps(data, separators=(",", ":"))  # ASCII, one line
                     p.send(f"HEYSTICKY USAGE {sign(key, body)} {body}")
-                    log(f"usb {os.path.basename(path)} reading sent")
-            except OSError:
+                    # Hold the port until the Sticky has it: the driver drops what hasn't left when the port closes.
+                    ack = p.wait("HEYSTICKY GOT", 3) or p.wait("HEYSTICKY BAD", 0) or "no answer"
+                    log(f"usb {os.path.basename(path)} reading sent: {ack.removeprefix('HEYSTICKY ').lower()}")
+            except (OSError, termios.error):
                 pass  # unplugged mid-way
             finally:
                 p.close()
@@ -437,8 +448,8 @@ def pair() -> int:
         for path in ports:
             try:
                 p = Port(path)
-            except OSError as e:
-                print(f"Can't open {path}: {e.strerror}. Close any serial monitor using it.", flush=True)
+            except (OSError, termios.error) as e:
+                print(f"Can't open {path}: {e.args[-1]}. Close any serial monitor using it.", flush=True)
                 time.sleep(2)
                 continue
             try:

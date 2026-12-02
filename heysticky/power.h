@@ -18,7 +18,8 @@ inline bool may_sleep() {
   if (g_screen == SCR_LISTEN || g_screen == SCR_WORKING) return false;  // they end by themselves
   if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN) return false;  // Bambu Lab stays live (09a warns on battery)
   if (g_screen == SCR_USPAIR || g_screen == SCR_USCONFIRM) return false;  // asleep, the Sticky can't hear the helper on USB
-  if (g_screen == SCR_USAGE || g_screen == SCR_USWARN) return false;  // AI Usage stays live (10f warns on battery)
+  // AI Usage stays live (10f warns on battery in Wi-Fi mode); in cable mode on battery nothing can update, so it sleeps.
+  if ((g_screen == SCR_USAGE && (g_plugged || us_wifi())) || g_screen == SCR_USWARN) return false;
   return millis() - g_lastInput >= g_sleepMin * 60000UL;
 }
 

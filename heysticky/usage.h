@@ -68,7 +68,13 @@ inline void us_want_line(const char *line) {
 inline void us_usage_line(const char *line) {
   char sig[65];
   const char *js = us_usage_json(line, sig);
-  if (!js || !g_usWant || !us_signed(js, sig)) return;
+  if (!g_usWant) return;  // nobody asked: a late line
+  if (!js || !us_signed(js, sig)) {
+    Serial.printf("[usage] cable reading rejected (%u bytes, %s)\n", strlen(line), js ? "signature" : "format");
+    Serial.println("HEYSTICKY BAD");
+    return;
+  }
+  Serial.println("HEYSTICKY GOT");  // the helper keeps the port open until this: closing early can drop the line
   xSemaphoreTake(g_usLock, portMAX_DELAY);
   g_usUsbBody = js;
   g_usUsbGot = true;
