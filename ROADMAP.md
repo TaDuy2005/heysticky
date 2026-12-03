@@ -1,6 +1,6 @@
 # HeySticky Roadmap
 
-What comes after **v1.3.2**. Last updated 2026-12-02.
+What comes after **v1.4.0**. Last updated 2026-12-03.
 
 HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your day at a glance and is not typed on, because the panel is too slow for a keyboard. Input comes by **voice** (hold the top button) and from the **phone**: the setup page today, a native iPhone app over Bluetooth later. Every screen is designed in Figma first, in English and Vietnamese, before it is built.
 
@@ -13,7 +13,7 @@ HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your
 | [AI (Updated)](#ai-update) | Next |
 | [Home widgets](#home-widgets) | Planned |
 | [Bambu Lab Monitor](#bambu-lab-monitor) | Released in v1.3.2 |
-| [AI Usage](#ai-usage) | Built, not released |
+| [AI Usage](#ai-usage) | Released in v1.4.0 |
 | [Home Assistant](#home-assistant) | Planned |
 | [Notion and calendar sync](#notion-and-calendar-sync) | Planned |
 | [Remote access](#remote-access) | Planned (experimental) |
@@ -29,6 +29,8 @@ HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your
 - **v1.3.1** — Reader (EPUB, TXT and Markdown books, card fonts) and a new flash layout so big updates install over Wi-Fi (one USB install).
 - **v1.3.2** — Bambu Lab Monitor (live print status, plate picture, horizontal view), Lock rotate, the ZDR switch
   for AI notes, a crash and memory log added to Report a bug, and a fix for the phone page freezing the Sticky.
+- **v1.4.0** — AI Usage: Claude and Codex plan limits as rings, read by a helper on your Mac over the USB cable
+  or Wi-Fi; Apps gets a second page.
 
 ---
 
@@ -132,7 +134,7 @@ the Sticky turns out to matter.
 
 ## AI Usage
 
-**Status:** Built on `feature/ai-usage`, not released
+**Status:** Released in v1.4.0
 
 **Why.** Claude and Codex plans run out by the 5-hour and weekly window. A glance at the Sticky should say how much
 is left and when it resets, without typing `/usage`.
