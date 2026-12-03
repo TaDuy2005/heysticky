@@ -157,11 +157,8 @@ is left and when it resets, without typing `/usage`.
 - [x] **Screens** (Figma 10–10f, 10b1, EN and VI): rings for each window, Claude and Codex pages, horizontal layout,
       computer not found, not signed in, the pairing screens. Apps gets a second page (Home moves there).
 - [x] **Phone page:** Integrations › AI Usage with the install command, and the paired Mac with unpair.
-- [ ] **Release:** bump `FW_VERSION`, publish the helper files with the release.
 - [ ] Linux and Windows: the readers and the server are portable; finding the USB port (`ioreg`), the Mac's names
       (`scutil`), the serial port (Unix `termios`, not Windows) and start-at-login (launchd) are macOS-only today.
-- [ ] "Open Web setup" on 10d should go straight to Home Wi-Fi: the Mac can't use the hotspot (no internet for the
-      install command).
 
 ## Home Assistant
 
