@@ -13,16 +13,17 @@ constexpr uint8_t ROT_LAND_POS = 0, ROT_LAND_NEG = 2;
 constexpr float IMU_TILT_RATIO = 1.4f;    // the long-edge axis must beat the other one by this much
 inline uint8_t g_bbRot = 1;
 
-// 1 = portrait; 0 / 2 = horizontal. Keeps the last answer while it lies flat or turns.
-inline uint8_t bb_rotation() {
+// 1 = portrait; 0 / 2 = horizontal. Keeps the last answer while it lies flat or turns. Bambu Lab and AI Usage turn.
+inline uint8_t imu_rotation(uint8_t last) {
   if (set_rotlock()) return 1;
   int16_t a[3];
-  if (!hw_imu_read(a)) return g_bbRot;
+  if (!hw_imu_read(a)) return last;
   const float l = a[IMU_LAND_AXIS], p = a[1 - IMU_LAND_AXIS];
   if (fabsf(l) > fabsf(p) * IMU_TILT_RATIO && fabsf(l) > 8000) return l > 0 ? ROT_LAND_POS : ROT_LAND_NEG;  // 8000 = ~0.5 g
   if (fabsf(p) > fabsf(l) * IMU_TILT_RATIO && fabsf(p) > 8000) return 1;
-  return g_bbRot;
+  return last;
 }
+inline uint8_t bb_rotation() { return imu_rotation(g_bbRot); }
 
 // ---------- layout ----------
 struct BbGeo {
@@ -41,8 +42,8 @@ inline const BbGeo BB_L = {800, 444, BB_PIC_H, 40, 130, &F_X64, 196, 142, 84, 23
                            412, 130, 348, 125, 144, 37, 97, 97, &F_X28, {426, 541, 657}, {527, 643},
                            412, 267, 348, 143, 14, 10, 80, 72};
 
-inline void bb_topbar(int w) {
-  ui_text(F_X32, "Bambu Lab", 40, 54, 42);
+inline void bb_topbar(int w, const char *title = "Bambu Lab") {
+  ui_text(F_X32, title, 40, 54, 42);
   display.fillRect(40, 109, w - 80, 3, INK);
 }
 
@@ -182,11 +183,11 @@ inline void draw_bambu_live(const BambuState &s) {
   if (s.ams) bb_ams(s, g, land ? g.aY : 460);
 }
 
-// 09a / 09d: the notice layout of 04d1 (portrait). Returns the button's y.
-inline int draw_bb_notice(const String &head, const String &sub, const String &body, const String &btn) {
+// 09a / 09d / 10f: the notice layout of 04d1 (portrait). Returns the button's y.
+inline int draw_bb_notice(const String &head, const String &sub, const String &body, const String &btn, const char *title = "Bambu Lab") {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  bb_topbar(W);
+  bb_topbar(W, title);
   ui_text(F_X32, head, 40, 144, 42);
   ui_text(F_B25, sub, 40, 194, 33);
   const int lines = ui_wrap(F_R25, body, 40, 235, 400, 33, 6);  // 09a runs to 5 lines on the device

@@ -11,11 +11,12 @@
 #include "ai_ui.h"
 #include "ai.h"
 #include "bambu_ui.h"
+#include "usage_ui.h"
 
-enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
+enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD,
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
-                       SCR_BAMBU, SCR_BBWARN,
+                       SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW };  // Settings last
@@ -168,19 +169,22 @@ inline void home_tick() {
   if (hourly) ui_full();
 }
 
-// ---------- Apps (01a) ----------
+// ---------- Apps (01a page 1, 01g page 2) ----------
 struct Tile { int x, y; const Icon *icon; const char *label, *vi; bool later; };  // later: Phase 3, not built yet
 inline const Tile TILES[] = {
   {40, 126, &ICON_APP_TODO, "To-do", "Việc cần làm", false},   {250, 126, &ICON_APP_NOTE, "Notes", "Ghi chú", false},
-  {40, 306, &ICON_APP_GEAR, "Settings", "Cài đặt", false}, {250, 306, &ICON_APP_HOME, "Home", "Nhà", true},
-  {40, 486, &ICON_APP_BOOK, "Reader", "Đọc", false},        {250, 486, &ICON_APP_BAMBU, "Bambu Lab", "Bambu Lab", false},
+  {40, 306, &ICON_APP_GEAR, "Settings", "Cài đặt", false},     {250, 306, &ICON_APP_BOOK, "Reader", "Đọc", false},
+  {40, 486, &ICON_APP_USAGE, "AI Usage", "Mức dùng AI", false}, {250, 486, &ICON_APP_BAMBU, "Bambu Lab", "Bambu Lab", false},
 };
+inline const Tile TILES2[] = {{40, 126, &ICON_APP_HOME, "Home", "Nhà", true}};
 
-inline void draw_apps() {
+inline void draw_apps(bool second = false) {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   ui_text(F_X32, TR("Apps", "Ứng dụng"), 40, 64, 42);
-  for (const Tile &t : TILES) {
+  const int n = second ? std::size(TILES2) : std::size(TILES);
+  for (int i = 0; i < n; i++) {
+    const Tile &t = second ? TILES2[i] : TILES[i];
     if (t.later) {  // dashed, with "Phase 3" under the name (the name and phase don't fit on one line)
       ui_card_dashed(t.x, t.y, 190, 160, 14, 3);
       ui_icon(*t.icon, t.x + 65, t.y + 16);
@@ -192,7 +196,7 @@ inline void draw_apps() {
     ui_icon(*t.icon, t.x + 65, t.y + 26);
     ui_text(F_B25, TR(t.label, t.vi), t.x + 95, t.y + 101, 33, AL_CENTER);
   }
-  ui_page_counter("2/2");
+  ui_page_counter(second ? "3/3" : "2/3");
 }
 
 inline int apps_hit(int x, int y) {
@@ -210,6 +214,61 @@ inline void open_bambu() {  // on battery, 09a first: this screen never sleeps
   g_bbWarned = false;
   g_bbRot = bb_rotation();
   show(!g_plugged && bb_ready() ? SCR_BBWARN : SCR_BAMBU);
+}
+
+// ---------- AI Usage (10*) ----------
+inline bool us_screen(Screen s) { return s == SCR_USAGE || s == SCR_USPAIR || s == SCR_USCONFIRM; }  // these turn (IMU)
+
+inline void open_usage() {
+  g_usRot = imu_rotation(g_usRot);
+  g_usPage = 0;
+  g_usNow = true;
+  // Wi-Fi mode on battery: 10f first (the screen never sleeps). Cable mode: on battery nothing updates and it sleeps.
+  show(!us_paired() ? SCR_USPAIR : g_plugged || !us_wifi() ? SCR_USAGE : SCR_USWARN);
+}
+
+inline int us_page_count() {
+  UsReading u;
+  bool have;
+  UsNet net;
+  usage_now(u, have, net);
+  const UsProvider *list[2];
+  return have ? us_pages(u, list) : 0;
+}
+
+// Every loop: the helper's lines on USB; while 10d/10e show, the pairing offer; while 10 shows, the readings
+// (redrawn when they change and once a minute for the countdowns); turning the Sticky redraws in the new orientation.
+inline void usage_loop() {
+  static uint32_t drawn = 0, checked = 0;
+  static bool plugged = false;
+  us_serial_loop();
+  g_usPairOpen = g_screen == SCR_USPAIR;
+  if (g_usAsk && millis() - g_usAskAt > US_PAIR_WAIT_MS) us_pair_answer(false);  // the helper has given up
+  if (g_usAsk && g_screen == SCR_USPAIR) { show(SCR_USCONFIRM); return; }
+  if (g_usAsk && g_screen != SCR_USCONFIRM) us_pair_answer(false);               // left 10e without an answer
+  if (!g_usAsk && g_screen == SCR_USCONFIRM) { show(SCR_USPAIR); return; }
+  usage_run(g_screen == SCR_USAGE);
+  if (!us_screen(g_screen)) return;
+  if (millis() - checked >= 1000) {
+    checked = millis();
+    const uint8_t r = imu_rotation(g_usRot);
+    if (r != g_usRot) { g_usRot = r; Serial.printf("[usage] rotation %d\n", r); drawn = millis(); show(g_screen); return; }
+    ui_battery_pct();
+    if ((g_screen == SCR_USPAIR || g_screen == SCR_USAGE) && g_plugged != plugged) {  // 10d <-> 10d1, 10 <-> 10b1
+      plugged = g_plugged;
+      if (g_screen == SCR_USAGE) g_usNow = true;  // read now, over the link that fits (Wi-Fi mode switches)
+      draw_screen();
+      ui_partial(0, 0, display.width(), display.height());
+    }
+  }
+  if (g_screen != SCR_USAGE) return;
+  if (g_usNet == USN_FORGOT) { us_forget(); show(SCR_USPAIR); return; }  // the Mac no longer knows this Sticky
+  if (g_usDirty || millis() - drawn >= 60000) {
+    g_usDirty = false;
+    drawn = millis();
+    draw_screen();
+    ui_partial(0, 0, display.width(), display.height());
+  }
 }
 
 // While 09 is open: MQTT runs (bambu.h); a change redraws at once when the state word changes, else once a minute;
@@ -246,6 +305,11 @@ inline void draw_screen() {
   switch (g_screen) {
     case SCR_HOME: draw_home(); break;
     case SCR_APPS: draw_apps(); break;
+    case SCR_APPS2: draw_apps(true); break;
+    case SCR_USAGE: draw_usage(); break;
+    case SCR_USPAIR: draw_uspair(false); break;
+    case SCR_USCONFIRM: draw_uspair(true); break;
+    case SCR_USWARN: draw_uswarn(); break;
     case SCR_WEBSETUP: draw_websetup(); break;
     case SCR_TODO: draw_todo(); break;
     case SCR_TASK: draw_task_editor(); break;
@@ -290,7 +354,7 @@ inline void draw_screen() {
 }
 
 inline void show(Screen s) {  // screen change: full refresh
-  if (s != SCR_BAMBU && display.getRotation() != 1) display.setRotation(1);  // only Bambu Lab turns (IMU)
+  if (s != SCR_BAMBU && !us_screen(s) && display.getRotation() != 1) display.setRotation(1);  // Bambu Lab and AI Usage turn (IMU)
   g_screen = s;
   g_redraw = false;
   draw_screen();
@@ -689,6 +753,12 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
   else if (g_screen == SCR_FILES) scroll_by(g_filesTop, files_max(), FILES_ROWS - 1, d);
   else if (g_screen == SCR_LIBRARY) loop_page(g_libPage, lib_pages(g_books), d);
   else if (g_screen == SCR_CONTENTS) loop_page(g_tocPage, toc_pages(), d);
+  else if (g_screen == SCR_USAGE) {  // Claude / Codex pages; drawn here, the redraw path is portrait-only
+    const int before = g_usPage;
+    loop_page(g_usPage, us_page_count(), d);
+    g_redraw = false;
+    if (g_usPage != before) { draw_screen(); ui_partial(0, 0, display.width(), display.height()); }
+  }
   else if (g_screen == SCR_RDFONT) loop_page(g_rdFontPage, rdfont_pages(), d);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }  // any move closes the menu
   else if (g_screen == SCR_BOOK) book_turn(d);
@@ -700,16 +770,16 @@ inline void back() {
   else if (settings_screen(g_screen)) go(settings_parent());
   else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
-  else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN) go(SCR_APPS);
+  else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || g_screen == SCR_APPS2 || us_screen(g_screen)) go(SCR_APPS);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
   else if (g_screen == SCR_CONTENTS) go(SCR_BOOK);
   else if (g_screen == SCR_RDFONT) { hw_beep(); font_back(); }
   else if (g_screen == SCR_LIBRARY || g_screen == SCR_RDNOSD) { rd::close(); go(SCR_APPS); }
 }
-inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK; }  // UP / DOWN scroll (book: turn pages)
+inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE; }  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
 inline void button_down() { if (scroll_screen()) scrolls(1); else back(); }
-inline void button_up() { if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); }
+inline void button_up() { if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); else if (g_screen == SCR_APPS) go(SCR_APPS2); }
 // Home asks first (02j) instead of losing a changed deadline.
 inline bool unsaved() {
   return (g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME) && !dl_same(g_ed.dl, g_ed.dl0);
@@ -902,10 +972,13 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
   if (y0 >= display.height() - (H - EDGE_Y) && y0 - y1 >= EDGE_SWIPE) { hw_beep(); go_home(); return; }  // swipe up from the bottom edge
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
-  if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
-                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || settings_screen(g_screen) || reader_screen(g_screen))) {
-    if (dx > 0) back();
+  if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
+                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
+    if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
+    else if (dx > 0) back();
     else if (g_screen == SCR_HOME) go(SCR_APPS);
+    else if (g_screen == SCR_APPS) go(SCR_APPS2);
+    else if (g_screen == SCR_USAGE) scrolls(1);  // next page: Claude -> Codex
     return;
   }
   switch (g_screen) {
@@ -933,10 +1006,16 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       if (t == 0) { hw_beep(); open_todo(); }
       else if (t == 1) { hw_beep(); open_notes(); }
       else if (t == 2) { hw_beep(); show(SCR_SETTINGS); }
-      else if (t == 4) { hw_beep(); open_library(); }
+      else if (t == 3) { hw_beep(); open_library(); }
+      else if (t == 4) { hw_beep(); open_usage(); }
       else if (t == 5) { hw_beep(); open_bambu(); }
       return;
     }
+    case SCR_USPAIR: if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); show(SCR_WEBSETUP); } return;
+    case SCR_USCONFIRM:
+      if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); us_pair_answer(true); open_usage(); }
+      else if (us_hit(g_usBtnB, x0, y0)) { hw_beep(); us_pair_answer(false); show(SCR_USPAIR); }
+      return;
     case SCR_TODO: todo_tap(x0, y0); return;
     case SCR_TASK: editor_tap(x0, y0); return;
     case SCR_DATE: date_tap(x0, y0); return;
@@ -967,6 +1046,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_DONE: done_tap(x0, y0); return;
     case SCR_FAILED: failed_tap(x0, y0); return;
     case SCR_BBWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); g_bbWarned = true; show(SCR_BAMBU); } return;
+    case SCR_USWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_USAGE); } return;
     case SCR_BAMBU: if (bb_notice_needed() && in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } return;
     case SCR_NOTE: note_view_tap(x0, y0); return;
     case SCR_DELNOTE:

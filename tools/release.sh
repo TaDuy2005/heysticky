@@ -4,6 +4,7 @@
 #   manifest.json   sizes + SHA-256 of those four (Seeed Playground registry / esp-web-tools format)
 #   heysticky-app.bin  the app alone, the GitHub Release asset that OTA downloads (= heysticky.bin)
 #   heysticky.elf      the same build with its symbols, for tools/crash.sh (not published)
+#   install-helper.sh, heysticky_helper.py  HeySticky Helper for AI Usage (the phone page's install command fetches them)
 # A merged image is not shipped: padded to the 32 MB flash it is too big to publish.
 #   tools/release.sh            build + package
 #   tools/release.sh v1.0.1     same, but stop if the tag does not match FW_VERSION
@@ -22,6 +23,7 @@ cp "$B/boot_app0.bin" "$OUT/boot_app0.bin"
 cp "$B/heysticky.ino.bin" "$OUT/heysticky.bin"
 cp "$B/heysticky.ino.bin" "$OUT/heysticky-app.bin"
 cp "$B/heysticky.ino.elf" "$OUT/heysticky.elf"  # kept here only (40 MB): tools/crash.sh turns crash addresses into code lines
+cp helper/install-helper.sh helper/heysticky_helper.py "$OUT/"
 python3 - "$OUT" "$V" <<'EOF'
 import hashlib, json, os, sys
 out, ver = sys.argv[1], sys.argv[2]

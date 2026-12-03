@@ -1,0 +1,244 @@
+// AI Usage screens. Coordinates from Figma: "10 AI Usage — Claude / Codex" (480x800) and their "(horizontal)" copies
+// (800x480, picked by the IMU like Bambu Lab), "10a … (one window)", "10c … not signed in"; per link (Figma rows
+// "USB cable (default)" and "Wi-Fi (option)"): cable "10b1 Cable removed" (the rings with a line under them),
+// "10b2 Plug into your Mac" (no reading yet), pairing "10g plug in", "10g1 plugged in", "10g2 confirm";
+// Wi-Fi "10b Computer not found", pairing "10d plug in", "10d1 plugged in", "10e confirm" (both orientations).
+// Ring (component UsageWindow): outlined band = the whole window, black arc = share used, from 12 o'clock clockwise.
+#pragma once
+#include "ui.h"
+#include "bambu_ui.h"  // imu_rotation, bb_pill
+#include "usage.h"
+
+inline uint8_t g_usRot = 1;  // 1 portrait, 0 / 2 horizontal
+inline int g_usPage = 0;     // which provider page (Claude first)
+struct UsBtn { int x = 0, y = 0, w = 0, h = 0; };
+inline UsBtn g_usBtnA, g_usBtnB;  // the buttons drawn on 10d / 10e, for taps
+
+inline bool us_land() { return display.width() > display.height(); }
+
+inline int us_wrap(const Font &f, const String &s, int x, int y, int w, int lineH) {  // returns the y under the text
+  return y + lineH * ui_wrap(f, s, x, y, w, lineH, 8);
+}
+
+inline void us_frame(const String &title, const char *pill) {
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  const int w = display.width();
+  ui_text(F_X32, title, 40, 54, 42);
+  display.fillRect(40, 109, w - 80, 3, INK);
+  if (pill && *pill) bb_pill(w, pill, false);
+}
+
+// 10h / 10h1 (Wi-Fi mode): a black square left of the plan pill, white Wi-Fi or plug for the link the reading came over.
+inline void us_link(const char *pill, bool cable) {
+  const int w = display.width(), x = (pill && *pill ? w - 40 - ui_width(F_B22, pill) - 24 - 12 : w - 40) - 37;
+  display.fillRoundRect(x, 56, 37, 37, 8, INK);
+  ui_icon(cable ? ICON_CABLE : ICON_WIFI, x + 4, cable ? 60 : 61, PAPER);  // the Wi-Fi glyph sits high in its 28 px box
+}
+
+// ---------- the ring ----------
+inline void us_ring(int cx, int cy, int r, int band, int pct) {
+  display.drawArc(cx, cy, r, r - 3, 0, 360, INK, PAPER, false);                  // band outline, outer edge
+  display.drawArc(cx, cy, r - band + 3, r - band, 0, 360, INK, PAPER, false);    // inner edge
+  if (pct > 0) display.drawArc(cx, cy, r, r - band, 270, 270 + pct * 360 / 100, INK, PAPER, false);
+}
+
+// One window at (x, y): the ring, then window / "Resets in" / countdown / clock time beside it.
+inline void us_window(const UsWindow &w, int x, int y) {
+  const bool land = us_land();
+  const int d = land ? 168 : 200, band = land ? 24 : 26, ix = x + d + (land ? 20 : 24), iy = y + (land ? 11 : 38);
+  char name[24], left[24], when[32];
+  const time_t now = time(nullptr);
+  const bool clock = now > 1600000000L;
+  const bool renewed = w.reset && clock && w.reset <= now;  // the window started over after this reading
+  us_ring(x + d / 2, y + d / 2, d / 2, band, renewed ? 0 : w.pct);
+  ui_text(land ? F_X42 : F_X48, renewed ? String("--") : String(w.pct) + "%", x + d / 2, y + d / 2 - (land ? 29 : 31), land ? 58 : 62, AL_CENTER);
+  ui_text(F_B25, us_window_name(w.mins, g_vi, name, sizeof name), ix, iy, 33);
+  ui_text(F_R20, renewed ? TR("Renewed", "Đã làm mới") : TR("Resets in", "Làm mới sau"), ix, iy + 51, 26);
+  String cd = "--", at = "";
+  if (!w.reset) at = TR("not started", "chưa bắt đầu");
+  else if (clock && !renewed) {
+    tm t;
+    const time_t r = w.reset;
+    localtime_r(&r, &t);
+    cd = us_left(w.reset - now, g_vi, left, sizeof left);
+    at = us_when(t, w.reset - now, g_vi, when, sizeof when);
+  }
+  ui_text(F_X30, cd, ix, iy + 79, 40);
+  ui_text(F_R20, at, ix, iy + 121, 26);
+}
+
+// ---------- pages ----------
+inline int us_pages(const UsReading &u, const UsProvider **list) {
+  int n = 0;
+  if (u.claude.state != US_MISSING) list[n++] = &u.claude;
+  if (u.codex.state != US_MISSING) list[n++] = &u.codex;
+  return n;
+}
+
+// 10b1: "Cable is removed." in bold, then "Plug in cable to update usage." on the same line as far as it fits.
+inline void us_cable_note(int x, int y, int w, bool center) {
+  const String lead = TR("Cable is removed.", "Đã rút cáp.");
+  String line1, line2 = TR("Plug in cable to update usage.", "Cắm cáp để cập nhật mức dùng.");
+  const int lw = ui_width(F_B20, lead), sp = ui_width(F_R20, " ");
+  while (line2.length()) {
+    const int cut = line2.indexOf(' ');
+    const String next = (line1.length() ? line1 + " " : String()) + (cut < 0 ? line2 : line2.substring(0, cut));
+    if (lw + sp + ui_width(F_R20, next) > w) break;
+    line1 = next;
+    line2 = cut < 0 ? String() : line2.substring(cut + 1);
+  }
+  const int x1 = center ? x + (w - lw - (line1.length() ? sp + ui_width(F_R20, line1) : 0)) / 2 : x;
+  ui_text(F_B20, lead, x1, y, 26);
+  if (line1.length()) ui_text(F_R20, line1, x1 + lw + sp, y, 26);
+  if (line2.length()) ui_text(F_R20, line2, center ? x + w / 2 : x, y + 26, 26, center ? AL_CENTER : AL_LEFT);
+}
+
+inline void us_footer(const UsReading &u, bool have, int page, int pages) {
+  char b[48];
+  const time_t now = time(nullptr);
+  const String ago = have && u.at && now > 1600000000L ? String(us_ago(now - u.at, g_vi, b, sizeof b)) : String("");
+  const bool unplugged = !us_wifi() && !g_plugged;  // cable mode, cable out: 10b1
+  if (us_land()) {
+    ui_text(F_R20, ago, 40, unplugged ? 416 : 444, 26);
+    if (unplugged) us_cable_note(40, 444, 640, false);
+    if (pages > 1) ui_text(F_R20, String(page + 1) + "/" + pages, 760, 444, 26, AL_RIGHT);
+  } else {
+    ui_text(F_R20, ago, W / 2, unplugged ? 668 : 712, 26, AL_CENTER);
+    if (unplugged) us_cable_note(40, 698, 400, true);
+    if (pages > 1) ui_page_counter(String(page + 1) + "/" + pages);
+  }
+}
+
+// Title, bold line, body, small line: 09d / 10b / 10c layout.
+inline void us_message(const String &title, const String &sub, const String &body, const String &small) {
+  const bool land = us_land();
+  const int w = land ? 720 : 400;
+  int y = us_wrap(F_X32, title, 40, 144, w, 42) + 8;
+  if (sub.length()) y = us_wrap(F_B25, sub, 40, y, w, 33) + 8;
+  if (body.length()) y = us_wrap(F_R25, body, 40, y, w, 33) + 24;
+  if (small.length()) ui_text(F_R20, small, 40, y, 26);
+}
+
+inline void draw_usage() {
+  if (display.getRotation() != g_usRot) display.setRotation(g_usRot);
+  UsReading u;
+  bool have;
+  UsNet net;
+  usage_now(u, have, net);
+  const String mac = cfg_get("us_mac", "Mac");
+  if (!have) {  // nothing read yet: connecting, or the Mac isn't answering (10b Wi-Fi mode, 10b1 cable mode)
+    us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
+    const bool wifi = us_wifi();
+    if (wifi && !g_plugged && WiFi.status() != WL_CONNECTED)  // plugged in, the cable may still bring a reading
+      us_message(TR("No Wi-Fi", "Không có Wi-Fi"), "", TR("Read over Wi-Fi is on: the Sticky reads your limits from your Mac over Wi-Fi.",
+                                                         "Đọc qua Wi-Fi đang bật: Sticky đọc giới hạn từ Mac qua Wi-Fi."), "");
+    else if (net == USN_NONE)
+      us_message(TR("Connecting…", "Đang kết nối…"), "", String(TR("Looking for ", "Đang tìm ")) + mac +
+                 (wifi ? TR(" on this Wi-Fi.", " trên Wi-Fi này.") : TR(" on the USB cable.", " qua cáp USB.")), "");
+    else if (!wifi)
+      us_message(TR("Plug into your Mac", "Cắm vào Mac"), TR("AI Usage reads over the USB cable", "Mức dùng AI đọc qua cáp USB"),
+                 String(TR("Plug the Sticky into ", "Cắm Sticky vào ")) + mac +
+                     TR(" with a USB-C data cable and keep HeySticky Helper running. To read over Wi-Fi instead, turn on Read over Wi-Fi in Web setup.",
+                        " bằng cáp USB-C có truyền dữ liệu và để HeySticky Helper chạy. Muốn đọc qua Wi-Fi, bật Đọc qua Wi-Fi trong Cài đặt qua web."), "");
+    else
+      us_message(TR("Computer not found", "Không thấy máy tính"), TR("Start HeySticky Helper", "Mở HeySticky Helper"),
+                 String(TR("It runs on ", "Ứng dụng chạy trên ")) + mac + TR(", reads your Claude Code and Codex limits and shares them on this Wi-Fi.",
+                                                                         ", đọc giới hạn Claude Code và Codex rồi chia sẻ qua Wi-Fi này."), "");
+    return;
+  }
+  const UsProvider *list[2];
+  const int pages = us_pages(u, list);
+  if (!pages) {
+    us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
+    us_message(TR("Nothing to show", "Chưa có gì để hiện"), "", String(TR("Neither Claude Code nor Codex is installed on ", "Chưa cài Claude Code hay Codex trên ")) + mac + ".", "");
+    return;
+  }
+  g_usPage = constrain(g_usPage, 0, pages - 1);
+  const UsProvider &p = *list[g_usPage];
+  const bool claude = &p == &u.claude;
+  us_frame(claude ? "Claude" : "Codex", p.state == US_OK ? p.plan : nullptr);
+  if (us_wifi()) us_link(p.state == US_OK ? p.plan : nullptr, u.cable);
+  if (p.state == US_OK) {
+    const bool land = us_land();
+    for (int i = 0; i < p.n; i++) us_window(p.w[i], land ? (i ? 432 : 40) : 40, land ? 176 : 144 + i * 276);
+    if (p.n > 1) {
+      if (land) display.fillRect(409, 160, 2, 200, INK);
+      else display.fillRect(40, 382, 400, 2, INK);
+    } else if (land) ui_wrap(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 432, 247, 328, 26, 2);
+    else ui_text(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 40, 380, 26);
+  } else if (p.state == US_SIGNIN) {
+    us_message(claude ? TR("Claude Code not signed in", "Claude Code chưa đăng nhập") : TR("Codex not signed in", "Codex chưa đăng nhập"),
+               TR("Sign in on your Mac", "Đăng nhập trên Mac"),
+               claude ? TR("In Terminal, run claude, then type /login.", "Trong Terminal, chạy claude rồi gõ /login.")
+                      : TR("In Terminal, run codex login.", "Trong Terminal, chạy codex login."), "");
+  } else {
+    us_message(claude ? TR("Couldn't read Claude Code", "Không đọc được Claude Code") : TR("Couldn't read Codex", "Không đọc được Codex"), "",
+               TR("HeySticky Helper tries again in a minute.", "HeySticky Helper sẽ thử lại sau một phút."), "");
+  }
+  us_footer(u, have, g_usPage, pages);
+}
+
+// ---------- pairing (cable mode 10g, 10g1, 10g2; Wi-Fi mode 10d, 10d1, 10e) ----------
+// The bordered box with a small label over a big value ("USB cable: Plugged in", "Computer: MacBook Air").
+inline int us_box(int x, int y, int w, const String &label, const String &value) {
+  const bool land = us_land();
+  const int h = land ? 102 : 115;
+  ui_card(x, y, w, h, 12, 2);
+  ui_text(F_R20, label, x + 20, y + 16, 26);
+  ui_text(land ? F_X30 : F_X40, ui_fit(land ? F_X30 : F_X40, value, w - 40), x + 20, y + 44, land ? 40 : 53);
+  return y + h;
+}
+
+inline void us_btn(UsBtn &b, int x, int y, int w, bool filled, const String &label) {
+  b = {x, y, w, 72};
+  ui_button(x, y, w, 72, filled, nullptr, label);
+}
+
+inline void draw_uspair(bool confirm) {
+  if (display.getRotation() != g_usRot) display.setRotation(g_usRot);
+  us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
+  ui_battery_pct();
+  const bool land = us_land();
+  const String title = confirm ? TR("Pair with this Mac?", "Ghép nối với Mac này?") : TR("Pair with your Mac", "Ghép nối với Mac");
+  const bool wifi = us_wifi();
+  const String body = confirm ? (wifi ? TR("This Mac wants to send your Claude and Codex limits to the Sticky over Wi-Fi.",
+                                           "Mac này muốn gửi giới hạn Claude và Codex tới Sticky qua Wi-Fi.")
+                                      : TR("This Mac wants to send your Claude and Codex limits to the Sticky over the USB cable.",
+                                           "Mac này muốn gửi giới hạn Claude và Codex tới Sticky qua cáp USB."))
+                      : wifi ? TR("Plug the Sticky into your Mac. Then open Web setup on the Mac, choose AI Usage and paste the command into Terminal. Afterwards your limits come over Wi-Fi, so you can unplug it.",
+                                  "Cắm Sticky vào Mac. Rồi mở Cài đặt qua web trên Mac, chọn Mức dùng AI và dán lệnh vào Terminal. Sau đó giới hạn được gửi qua Wi-Fi, nên bạn có thể rút cáp.")
+                             : TR("Plug the Sticky into your Mac and keep it plugged in: your limits come over the cable. Open Web setup on the Mac, choose AI Usage and paste the command into Terminal.",
+                                  "Cắm Sticky vào Mac và giữ cắm: giới hạn được gửi qua cáp. Mở Cài đặt qua web trên Mac, chọn Mức dùng AI và dán lệnh vào Terminal.");
+  const String label = confirm ? TR("Computer", "Máy tính") : TR("USB cable", "Cáp USB");
+  const String value = confirm ? g_usAskName : g_plugged ? TR("Plugged in", "Đã cắm") : TR("Not plugged in", "Chưa cắm");
+  const String hint = confirm ? TR("Tap Pair only if you just ran the command on it.", "Chỉ nhấn Ghép nối nếu bạn vừa chạy lệnh trên Mac này.")
+                      : g_plugged ? TR("Now run the command on your Mac.", "Giờ hãy chạy lệnh trên Mac.")
+                                  : TR("Use a data cable. Charge-only cables don't work.", "Dùng cáp có truyền dữ liệu. Cáp chỉ sạc sẽ không dùng được.");
+  g_usBtnB = UsBtn();
+  if (land) {  // text left, box and buttons right (10e: the hint goes left too)
+    int y = us_wrap(F_X32, title, 40, 140, 380, 42) + 8;
+    y = us_wrap(F_R20, body, 40, y, 380, 28);
+    if (confirm) us_wrap(F_R20, hint, 40, y + 16, 380, 28);
+    int ry = us_box(448, 140, 312, label, value) + 10;
+    if (!confirm) ry = us_wrap(F_R20, hint, 448, ry, 312, 26) + 10;
+    us_btn(g_usBtnA, 448, ry, 312, true, confirm ? TR("Pair", "Ghép nối") : TR("Open Web setup", "Mở Cài đặt qua web"));
+    if (confirm) us_btn(g_usBtnB, 448, ry + 84, 312, false, TR("Cancel", "Hủy"));
+  } else {
+    int y = us_wrap(F_X32, title, 40, 144, 400, 42) + 8;
+    y = us_wrap(F_R25, body, 40, y, 400, 33) + 24;
+    y = us_box(40, y, 400, label, value) + 8;
+    y = us_wrap(F_R20, hint, 40, y, 400, 26) + 16;
+    us_btn(g_usBtnA, 40, y, 400, true, confirm ? TR("Pair", "Ghép nối") : TR("Open Web setup", "Mở Cài đặt qua web"));
+    if (confirm) us_btn(g_usBtnB, 40, y + 84, 400, false, TR("Cancel", "Hủy"));
+  }
+}
+
+inline bool us_hit(const UsBtn &b, int x, int y) { return b.w && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
+
+inline void draw_uswarn() {  // 10f: opened on battery in Wi-Fi mode
+  g_bbBtnY = draw_bb_notice(TR("Plug in USB power", "Cắm nguồn USB"), TR("It stays awake here", "Màn hình này không ngủ"),
+                            TR("AI Usage updates every minute, so the Sticky does not sleep on this screen and the battery runs down fast.",
+                               "Mức dùng AI cập nhật mỗi phút nên Sticky không ngủ ở màn hình này và pin sẽ hết nhanh."),
+                            TR("Continue on battery", "Tiếp tục dùng pin"), TR("AI Usage", "Mức dùng AI"));
+}

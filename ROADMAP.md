@@ -1,6 +1,6 @@
 # HeySticky Roadmap
 
-What comes after **v1.3.2**. Last updated 2026-12-01.
+What comes after **v1.4.0**. Last updated 2026-12-03.
 
 HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your day at a glance and is not typed on, because the panel is too slow for a keyboard. Input comes by **voice** (hold the top button) and from the **phone**: the setup page today, a native iPhone app over Bluetooth later. Every screen is designed in Figma first, in English and Vietnamese, before it is built.
 
@@ -13,6 +13,7 @@ HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your
 | [AI (Updated)](#ai-update) | Next |
 | [Home widgets](#home-widgets) | Planned |
 | [Bambu Lab Monitor](#bambu-lab-monitor) | Released in v1.3.2 |
+| [AI Usage](#ai-usage) | Released in v1.4.0 |
 | [Home Assistant](#home-assistant) | Planned |
 | [Notion and calendar sync](#notion-and-calendar-sync) | Planned |
 | [Remote access](#remote-access) | Planned (experimental) |
@@ -28,6 +29,8 @@ HeySticky turns the reTerminal Sticky into an e-ink **dashboard**: it shows your
 - **v1.3.1** — Reader (EPUB, TXT and Markdown books, card fonts) and a new flash layout so big updates install over Wi-Fi (one USB install).
 - **v1.3.2** — Bambu Lab Monitor (live print status, plate picture, horizontal view), Lock rotate, the ZDR switch
   for AI notes, a crash and memory log added to Report a bug, and a fix for the phone page freezing the Sticky.
+- **v1.4.0** — AI Usage: Claude and Codex plan limits as rings, read by a helper on your Mac over the USB cable
+  or Wi-Fi; Apps gets a second page.
 
 ---
 
@@ -128,6 +131,36 @@ the Sticky turns out to matter.
       `GET api.bambulab.com/v1/user-service/my/tasks`), fetched once per print and dithered for e-ink (PNGdec is
       already in the build).
 - [x] **Horizontal layout** chosen by the IMU, and **Lock rotate** in Settings to keep the screen portrait.
+
+## AI Usage
+
+**Status:** Released in v1.4.0
+
+**Why.** Claude and Codex plans run out by the 5-hour and weekly window. A glance at the Sticky should say how much
+is left and when it resets, without typing `/usage`.
+
+**Tasks**
+
+- [x] **HeySticky Helper** on the Mac (`helper/`, Python standard library): reads Claude Code's limits
+      (`get_usage` control request, then `claude -p /usage` and `~/.claude.json`) and Codex's
+      (`codex app-server`, `account/rateLimits/read`), the methods of vorssaint-utils and Agent Jam. One-line
+      installer from the GitHub Release; starts at login.
+- [x] **Pairing over the USB cable only:** the helper finds the Sticky by its USB-serial chip (`1A86:55D3`), checks
+      it is a HeySticky, and sends a 256-bit key plus its certificate fingerprint; the Sticky keeps them after a
+      tap on Pair (10e). No code to type, nothing about pairing on the Wi-Fi.
+- [x] **Readings over the USB cable (default):** the helper asks the Sticky every 5 s whether a reading is due and
+      sends it signed with the pairing key (HMAC-SHA256). Works on any network, or none. Every minute while the
+      screen is open; it never sleeps there (10f warns on battery).
+- [x] **Readings over Wi-Fi (option, off by default; 06x / 06x1 "Read over Wi-Fi"):** with it on, the Sticky picks
+      per reading: the cable while it is plugged in and the helper asks on it, Wi-Fi otherwise. TLS to the pinned
+      certificate, the key sent only after that check, the Mac found by its `.local` name (mDNS
+      query, no announcement) or the address the helper last gave over the cable. For networks that drop the Mac's
+      ARP replies, the Sticky pins the Mac's Wi-Fi hardware address (from the helper) for each request.
+- [x] **Screens** (Figma 10–10f, 10b1, EN and VI): rings for each window, Claude and Codex pages, horizontal layout,
+      computer not found, not signed in, the pairing screens. Apps gets a second page (Home moves there).
+- [x] **Phone page:** Integrations › AI Usage with the install command, and the paired Mac with unpair.
+- [ ] Linux and Windows: the readers and the server are portable; finding the USB port (`ioreg`), the Mac's names
+      (`scutil`), the serial port (Unix `termios`, not Windows) and start-at-login (launchd) are macOS-only today.
 
 ## Home Assistant
 

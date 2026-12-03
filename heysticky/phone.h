@@ -346,6 +346,7 @@ inline void phone_begin() {
   g_web.on("/api/report", HTTP_POST, api_report);
   g_web.on("/api/log", HTTP_GET, api_log);
   bambu_routes();
+  usage_routes();
 }
 
 // The Sticky shows what the phone changed: a list (or Home's Today count) redraws; a task or note screen,
