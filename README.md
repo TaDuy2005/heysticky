@@ -1,8 +1,6 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
-    <img src="assets/logo.png" alt="HeySticky" width="360">
-  </picture>
+  <img src="assets/logo.png#gh-light-mode-only" alt="HeySticky" width="360">
+  <img src="assets/logo-dark.png#gh-dark-mode-only" alt="HeySticky" width="360">
 </h1>
 
 <p align="center">
