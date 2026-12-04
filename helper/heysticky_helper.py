@@ -19,12 +19,12 @@ How the limits are read (the same calls as vorssaint-utils and Agent Jam, writte
   Claude: Claude Code's control request `get_usage`; if that has no plan, `claude -p /usage` and the figures it
           saves in ~/.claude.json (cachedUsageUtilization).
   Codex:  `codex app-server`, `account/rateLimits/read`.
-  Gemini: `~/.gemini/oauth_creds.json` -> `cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota`.
+  Gemini: `agy -p /usage --output-format json` (Antigravity CLI: Gemini Models + Claude & GPT models).
 """
 from __future__ import annotations
 
 import base64, fcntl, glob, hashlib, hmac, http.server, json, os, re, secrets, select, shutil, socket, ssl, struct
-import subprocess, sys, termios, threading, time, urllib.error, urllib.request
+import subprocess, sys, termios, threading, time
 
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".heysticky")
@@ -172,78 +172,54 @@ def read_codex() -> dict:
     return {"state": "ok" if w else "signin", "plan": str(rl.get("planType") or "").title(), "w": w}
 
 
-def gemini_post(path: str, token: str, payload: dict) -> tuple[int, dict]:
-    req = urllib.request.Request(
-        f"https://cloudcode-pa.googleapis.com/v1internal:{path}",
-        data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=CLI_TIMEOUT_S) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8", "replace"))
-    except urllib.error.HTTPError as e:
-        return e.code, {}
-    except (OSError, ValueError):
-        return 0, {}
-
-
-def gemini_plan(info: dict) -> str:
-    tier = (info.get("paidTier") or info.get("currentTier") or {})
-    raw = str(tier.get("name") or tier.get("id") or "").lower()
-    for word in ("ultra", "pro", "standard", "free"):
-        if word in raw:
-            return word.title()
-    return ""
-
-
-def gemini_group_windows(buckets: list[dict], now: float) -> list[list[int]]:
-    """Collapse model quota buckets into up to 2 windows [mins, pct_used, reset_epoch], worst-case per window."""
-    by_mins: dict[int, list[int]] = {}
+def agy_windows(buckets: list[dict]) -> list[list[int]]:
+    """Map Antigravity /usage buckets (5h, weekly) to [[mins, pct_used, reset_epoch]], shortest window first."""
+    out = []
     for b in buckets:
-        rem = b.get("remainingFraction")
+        rem = b.get("remaining_fraction")
         if not isinstance(rem, (int, float)):
             continue
+        win = str(b.get("window") or "").lower()
+        mins = 300 if win == "5h" else 10080 if win == "weekly" else 1440
         pct = round(min(100, max(0, (1.0 - float(rem)) * 100)))
-        rst = epoch(b.get("resetTime")) if b.get("resetTime") else 0
-        delta = rst - now if rst > now else 0
-        mins = 300 if 0 < delta <= 6 * 3600 else 1440 if 0 < delta <= 36 * 3600 else 10080 if delta > 36 * 3600 else 1440
-        prev = by_mins.get(mins)
-        if not prev or pct > prev[1]:
-            by_mins[mins] = [mins, pct, rst]
-    return [by_mins[k] for k in sorted(by_mins)][:2]
+        rst = epoch(b.get("reset_time")) if b.get("reset_time") else 0
+        out.append([mins, pct, rst if rst > 0 else 0])
+    out.sort(key=lambda x: x[0])
+    return out[:2]
 
 
 def read_gemini() -> dict:
-    # ponytail: uses cached ~/.gemini/oauth_creds.json access_token; if expired returns signin until gemini refreshes it
-    creds_path = os.path.join(HOME, ".gemini", "oauth_creds.json")
-    if not find_exe("gemini") and not os.path.exists(creds_path):
+    exe = find_exe("agy")
+    if not exe:
         return {"state": "missing"}
     try:
-        with open(creds_path) as f:
-            creds = json.load(f)
-    except (OSError, ValueError):
-        return {"state": "signin"}
-    token = creds.get("access_token") or ""
-    expiry = creds.get("expiry_date") or 0
-    if not token or (isinstance(expiry, (int, float)) and expiry > 0 and expiry / 1000 < time.time() - 30):
-        return {"state": "signin"}
-    code, info = gemini_post("loadCodeAssist", token, {"metadata": {"ideType": "IDE_UNSPECIFIED", "platform": "PLATFORM_UNSPECIFIED", "pluginType": "GEMINI"}})
-    if code in (401, 403):
-        return {"state": "signin"}
-    plan = gemini_plan(info) if code == 200 else ""
-    project = info.get("cloudaicompanionProject") if isinstance(info, dict) else None
-    code, quota = gemini_post("retrieveUserQuota", token, {"project": project} if project else {})
-    if code in (401, 403):
-        return {"state": "signin"}
-    if code != 200:
-        return {"state": "error", "plan": plan}
-    buckets = quota.get("buckets") or []
-    now = time.time()
-    gem_b = [b for b in buckets if "gemini" in str(b.get("modelId") or "").lower()]
-    cg_b = [b for b in buckets if any(k in str(b.get("modelId") or "").lower() for k in ("claude", "gpt"))]
-    w = gemini_group_windows(gem_b or buckets, now)
-    w2 = gemini_group_windows(cg_b, now)
-    return {"state": "ok" if (w or w2) else "signin", "plan": plan, "w": w, "w2": w2}
+        proc = subprocess.run([exe, "-p", "/usage", "--output-format", "json"],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              env=cli_env(), timeout=CLI_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return {"state": "error"}
+    data = None
+    for chunk in (proc.stdout.strip(), *reversed(proc.stdout.splitlines())):
+        if not chunk.strip():
+            continue
+        try:
+            data = json.loads(chunk)
+            break
+        except ValueError:
+            continue
+    if proc.returncode != 0 or not isinstance(data, dict) or data.get("status") != "SUCCESS":
+        text = (proc.stdout + proc.stderr).lower()
+        return {"state": "signin" if any(k in text for k in ("auth", "login", "sign")) else "error"}
+    groups = ((data.get("command") or {}).get("data") or {}).get("groups") or []
+    w, w2 = [], []
+    for g in groups:
+        name = str(g.get("name") or "").lower()
+        wins = agy_windows(g.get("buckets") or [])
+        if "gemini" in name and not w:
+            w = wins
+        elif ("claude" in name or "gpt" in name) and not w2:
+            w2 = wins
+    return {"state": "ok" if (w or w2) else "signin", "plan": "", "w": w, "w2": w2}
 
 
 def mac_name() -> str:

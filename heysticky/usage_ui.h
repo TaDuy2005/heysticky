@@ -205,7 +205,7 @@ inline void draw_usage() {
                TR("Sign in on your Mac", "Đăng nhập trên Mac"),
                claude ? TR("In Terminal, run claude, then type /login.", "Trong Terminal, chạy claude rồi gõ /login.")
                       : codex ? TR("In Terminal, run codex login.", "Trong Terminal, chạy codex login.")
-                              : TR("In Terminal, run gemini and sign in with Google.", "Trong Terminal, chạy gemini rồi đăng nhập Google."), "");
+                              : TR("In Terminal, run agy and sign in with Google.", "Trong Terminal, chạy agy rồi đăng nhập Google."), "");
   } else {
     us_message(claude ? TR("Couldn't read Claude Code", "Không đọc được Claude Code")
                       : codex ? TR("Couldn't read Codex", "Không đọc được Codex")
