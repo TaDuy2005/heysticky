@@ -287,10 +287,10 @@ inline void us_task(void *) {
 inline void usage_run(bool want) {
   if (!g_usLock) g_usLock = xSemaphoreCreateMutex();
   want = want && us_paired();
-  if (want && !g_usTask) {
+  if (want) {
     g_usRun = true;
-    xTaskCreatePinnedToCore(us_task, "usage", 8192, nullptr, 1, &g_usTask, 0);
-  } else if (!want) g_usRun = false;
+    if (!g_usTask) xTaskCreatePinnedToCore(us_task, "usage", 8192, nullptr, 1, &g_usTask, 0);
+  } else g_usRun = false;
 }
 
 inline void usage_now(UsReading &u, bool &have, UsNet &net) {  // a copy for drawing

@@ -34,7 +34,7 @@ FRESH_S = 55          # a reading this old is read again when the Sticky asks
 CLI_TIMEOUT_S = 25
 USAGE_CMD_EVERY_S = 300  # `claude -p /usage` (the fallback) at most this often
 CH343 = (6790, 21971)    # 1A86:55D3, the Sticky's USB-serial chip
-USB_POLL_S = 5           # calibration knob: how often the cable link asks the Sticky whether it wants a reading
+USB_POLL_S = 2           # calibration knob: how often the cable link asks the Sticky whether it wants a reading
 BIN_DIRS = [os.path.join(HOME, ".local/bin"), os.path.join(HOME, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin",
             os.path.join(HOME, ".npm-global/bin"), os.path.join(HOME, ".bun/bin"), os.path.join(HOME, ".volta/bin")]
 
@@ -291,15 +291,20 @@ class Cache:
             self.busy = False
 
     def get(self) -> dict | None:
-        """The last reading; starts a new one when it is old. Only waits when there is none yet."""
+        """The latest reading; when stale, waits briefly (~8 s) for the refresh so reopens show fresh numbers."""
         with self.lock:
-            stale, busy = time.time() - self.at > FRESH_S, self.busy
+            stale, busy, prev_at = time.time() - self.at > FRESH_S, self.busy, self.at
             if stale and not busy:
                 self.busy = True
                 threading.Thread(target=self.refresh, daemon=True).start()
-        end = time.time() + CLI_TIMEOUT_S + 5
-        while self.data is None and time.time() < end:
-            time.sleep(0.2)
+        if self.data is None:
+            end = time.time() + CLI_TIMEOUT_S + 5
+            while self.data is None and time.time() < end:
+                time.sleep(0.2)
+        elif stale:
+            end = time.time() + 8
+            while self.at == prev_at and self.busy and time.time() < end:
+                time.sleep(0.2)
         return self.data
 
 
@@ -357,6 +362,7 @@ def serve() -> None:
         def handle_error(self, request, client_address):  # a failed handshake: one line, not a traceback
             log(f"{client_address[0]} connection failed: {sys.exc_info()[1]!r}")
 
+    threading.Thread(target=Handler.cache.get, daemon=True).start()  # pre-warm so first open is instant
     threading.Thread(target=usb_loop, args=(Handler.cache,), daemon=True).start()
     srv = Server(("0.0.0.0", PORT), Handler)
     log(f"serving on port {PORT}" + ("" if load_config().get("key") else " (not paired: run pair)"))
