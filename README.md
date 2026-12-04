@@ -356,5 +356,8 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
 - Weather and city search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data).
 - Pin map from Seeed's open-source sticky-2048 firmware.
 - AI Usage app icon: "gauge" from [Tabler Icons](https://tabler.io/icons) (MIT).
+- AI Usage limit-reading approach inspired by [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)
+  and [Agent Jam](https://github.com/alxv2016/agent-jam-sticky); HeySticky's helper is an independent
+  implementation and is not affiliated with either project.
 
 HeySticky is released under the MIT license; see [LICENSE](LICENSE).

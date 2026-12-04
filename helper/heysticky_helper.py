@@ -141,7 +141,7 @@ def read_claude() -> dict:
     if time.time() - _last_usage_cmd > USAGE_CMD_EVERY_S:
         _last_usage_cmd = time.time()
         try:
-            subprocess.run([exe, "-p", "/usage", "--settings", '{"disableAllHooks": true}', "--no-session-persistence"],
+            subprocess.run([exe, "-p", "/usage", "--settings", '{"disableAllHooks":true}', "--no-session-persistence"],
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            env=cli_env(), timeout=60)
         except (OSError, subprocess.TimeoutExpired):
