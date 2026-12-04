@@ -27,7 +27,12 @@ int main() {
   assert(r.claude.n == 2 && r.claude.w[0].pct == 100 && r.claude.w[0].reset == 0 && r.claude.w[1].pct == 0);
   assert(r.codex.state == US_SIGNIN);
   assert(us_parse(R"({"v":1,"claude":{"state":"missing"},"codex":{"state":"error"}})", r));
-  assert(r.claude.state == US_MISSING && r.codex.state == US_ERROR);
+  assert(r.claude.state == US_MISSING && r.codex.state == US_ERROR && r.gemini.state == US_NONE);  // older helper omits gemini
+  assert(us_parse(R"({"v":1,"at":2,"mac":"M","gemini":{"state":"ok","plan":"Pro","w":[[300,28,100],[10080,19,200]],"w2":[[300,64,150],[10080,51,200]]}})", r));
+  assert(r.gemini.state == US_OK && eq(r.gemini.plan, "Pro") && r.gemini.n == 2 && r.gemini.n2 == 2);
+  assert(r.gemini.w[0].pct == 28 && r.gemini.w[1].pct == 19 && r.gemini.w2[0].pct == 64 && r.gemini.w2[1].pct == 51);
+  assert(us_parse(R"({"v":1,"gemini":{"state":"ok","w":[],"w2":[[300,50,100]]}})", r));
+  assert(r.gemini.state == US_OK && r.gemini.n == 0 && r.gemini.n2 == 1);
   assert(!us_parse(R"({"v":2})", r) && !us_parse("not json", r));
 
   // Window names (Figma 10, 10a).

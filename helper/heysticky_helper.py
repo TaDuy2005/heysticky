@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HeySticky Helper: reads this Mac's Claude Code and Codex plan limits and serves them to one paired Sticky.
+"""HeySticky Helper: reads this Mac's Claude Code, Codex and Gemini plan limits and serves them to one paired Sticky.
 
     heysticky_helper.py pair     # once, over the USB cable: the Sticky shows "Pair with this Mac?" and you tap Pair
     heysticky_helper.py run      # the background service (launchd starts it at login)
@@ -19,11 +19,12 @@ How the limits are read (the same calls as vorssaint-utils and Agent Jam, writte
   Claude: Claude Code's control request `get_usage`; if that has no plan, `claude -p /usage` and the figures it
           saves in ~/.claude.json (cachedUsageUtilization).
   Codex:  `codex app-server`, `account/rateLimits/read`.
+  Gemini: `~/.gemini/oauth_creds.json` -> `cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota`.
 """
 from __future__ import annotations
 
 import base64, fcntl, glob, hashlib, hmac, http.server, json, os, re, secrets, select, shutil, socket, ssl, struct
-import subprocess, sys, termios, threading, time
+import subprocess, sys, termios, threading, time, urllib.error, urllib.request
 
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".heysticky")
@@ -171,6 +172,80 @@ def read_codex() -> dict:
     return {"state": "ok" if w else "signin", "plan": str(rl.get("planType") or "").title(), "w": w}
 
 
+def gemini_post(path: str, token: str, payload: dict) -> tuple[int, dict]:
+    req = urllib.request.Request(
+        f"https://cloudcode-pa.googleapis.com/v1internal:{path}",
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=CLI_TIMEOUT_S) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except (OSError, ValueError):
+        return 0, {}
+
+
+def gemini_plan(info: dict) -> str:
+    tier = (info.get("paidTier") or info.get("currentTier") or {})
+    raw = str(tier.get("name") or tier.get("id") or "").lower()
+    for word in ("ultra", "pro", "standard", "free"):
+        if word in raw:
+            return word.title()
+    return ""
+
+
+def gemini_group_windows(buckets: list[dict], now: float) -> list[list[int]]:
+    """Collapse model quota buckets into up to 2 windows [mins, pct_used, reset_epoch], worst-case per window."""
+    by_mins: dict[int, list[int]] = {}
+    for b in buckets:
+        rem = b.get("remainingFraction")
+        if not isinstance(rem, (int, float)):
+            continue
+        pct = round(min(100, max(0, (1.0 - float(rem)) * 100)))
+        rst = epoch(b.get("resetTime")) if b.get("resetTime") else 0
+        delta = rst - now if rst > now else 0
+        mins = 300 if 0 < delta <= 6 * 3600 else 1440 if 0 < delta <= 36 * 3600 else 10080 if delta > 36 * 3600 else 1440
+        prev = by_mins.get(mins)
+        if not prev or pct > prev[1]:
+            by_mins[mins] = [mins, pct, rst]
+    return [by_mins[k] for k in sorted(by_mins)][:2]
+
+
+def read_gemini() -> dict:
+    # ponytail: uses cached ~/.gemini/oauth_creds.json access_token; if expired returns signin until gemini refreshes it
+    creds_path = os.path.join(HOME, ".gemini", "oauth_creds.json")
+    if not find_exe("gemini") and not os.path.exists(creds_path):
+        return {"state": "missing"}
+    try:
+        with open(creds_path) as f:
+            creds = json.load(f)
+    except (OSError, ValueError):
+        return {"state": "signin"}
+    token = creds.get("access_token") or ""
+    expiry = creds.get("expiry_date") or 0
+    if not token or (isinstance(expiry, (int, float)) and expiry > 0 and expiry / 1000 < time.time() - 30):
+        return {"state": "signin"}
+    code, info = gemini_post("loadCodeAssist", token, {"metadata": {"ideType": "IDE_UNSPECIFIED", "platform": "PLATFORM_UNSPECIFIED", "pluginType": "GEMINI"}})
+    if code in (401, 403):
+        return {"state": "signin"}
+    plan = gemini_plan(info) if code == 200 else ""
+    project = info.get("cloudaicompanionProject") if isinstance(info, dict) else None
+    code, quota = gemini_post("retrieveUserQuota", token, {"project": project} if project else {})
+    if code in (401, 403):
+        return {"state": "signin"}
+    if code != 200:
+        return {"state": "error", "plan": plan}
+    buckets = quota.get("buckets") or []
+    now = time.time()
+    gem_b = [b for b in buckets if "gemini" in str(b.get("modelId") or "").lower()]
+    cg_b = [b for b in buckets if any(k in str(b.get("modelId") or "").lower() for k in ("claude", "gpt"))]
+    w = gemini_group_windows(gem_b or buckets, now)
+    w2 = gemini_group_windows(cg_b, now)
+    return {"state": "ok" if (w or w2) else "signin", "plan": plan, "w": w, "w2": w2}
+
+
 def mac_name() -> str:
     try:
         return subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True).stdout.strip() or "Mac"
@@ -180,7 +255,8 @@ def mac_name() -> str:
 
 def read_all() -> dict:
     out = {}
-    threads = [threading.Thread(target=lambda k=k, f=f: out.__setitem__(k, f())) for k, f in (("claude", read_claude), ("codex", read_codex))]
+    threads = [threading.Thread(target=lambda k=k, f=f: out.__setitem__(k, f()))
+               for k, f in (("claude", read_claude), ("codex", read_codex), ("gemini", read_gemini))]
     for t in threads:
         t.start()
     for t in threads:

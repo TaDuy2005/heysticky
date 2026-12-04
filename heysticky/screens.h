@@ -222,6 +222,7 @@ inline bool us_screen(Screen s) { return s == SCR_USAGE || s == SCR_USPAIR || s 
 inline void open_usage() {
   g_usRot = imu_rotation(g_usRot);
   g_usPage = 0;
+  g_usGemTab = 0;
   g_usNow = true;
   // Wi-Fi mode on battery: 10f first (the screen never sleeps). Cable mode: on battery nothing updates and it sleeps.
   show(!us_paired() ? SCR_USPAIR : g_plugged || !us_wifi() ? SCR_USAGE : SCR_USWARN);
@@ -232,7 +233,7 @@ inline int us_page_count() {
   bool have;
   UsNet net;
   usage_now(u, have, net);
-  const UsProvider *list[2];
+  const UsProvider *list[3];
   return have ? us_pages(u, list) : 0;
 }
 
@@ -1011,6 +1012,10 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (t == 5) { hw_beep(); open_bambu(); }
       return;
     }
+    case SCR_USAGE:
+      if (us_hit(g_usBtnA, x0, y0) && g_usGemTab != 0) { hw_beep(); g_usGemTab = 0; draw_screen(); ui_partial(0, 0, display.width(), display.height()); }
+      else if (us_hit(g_usBtnB, x0, y0) && g_usGemTab != 1) { hw_beep(); g_usGemTab = 1; draw_screen(); ui_partial(0, 0, display.width(), display.height()); }
+      return;
     case SCR_USPAIR: if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); show(SCR_WEBSETUP); } return;
     case SCR_USCONFIRM:
       if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); us_pair_answer(true); open_usage(); }

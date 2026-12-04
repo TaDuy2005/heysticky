@@ -11,8 +11,9 @@
 
 inline uint8_t g_usRot = 1;  // 1 portrait, 0 / 2 horizontal
 inline int g_usPage = 0;     // which provider page (Claude first)
+inline uint8_t g_usGemTab = 0;  // Gemini switch tab: 0 = Gemini, 1 = Claude & GPT
 struct UsBtn { int x = 0, y = 0, w = 0, h = 0; };
-inline UsBtn g_usBtnA, g_usBtnB;  // the buttons drawn on 10d / 10e, for taps
+inline UsBtn g_usBtnA, g_usBtnB;  // the buttons drawn on 10d / 10e, or the Gemini switch tabs on 10i
 
 inline bool us_land() { return display.width() > display.height(); }
 
@@ -20,13 +21,30 @@ inline int us_wrap(const Font &f, const String &s, int x, int y, int w, int line
   return y + lineH * ui_wrap(f, s, x, y, w, lineH, 8);
 }
 
-inline void us_frame(const String &title, const char *pill) {
+inline void us_frame(const String &title, const char *pill, const Icon *icon = nullptr) {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   const int w = display.width();
-  ui_text(F_X32, title, 40, 54, 42);
+  if (icon) ui_icon(*icon, 40, 59);
+  ui_text(F_X32, title, icon ? 84 : 40, 54, 42);
   display.fillRect(40, 109, w - 80, 3, INK);
   if (pill && *pill) bb_pill(w, pill, false);
+}
+
+// 10i / 10i1 (Gemini): 1-bit segmented switch (Gemini | Claude & GPT), 3 px outside frame, 8 px active pill.
+inline void us_switch(bool land) {
+  const int x = 40, y = land ? 128 : 132, w = land ? 720 : 400, h = land ? 48 : 52;
+  ui_card(x, y, w, h, 12, 3);
+  const int tw = (w - 12) / 2, th = h - 8, ty = y + 4;
+  const char *lbl[2] = {"Gemini", "Claude & GPT"};
+  for (int i = 0; i < 2; i++) {
+    const int tx = x + 4 + i * (tw + 4);
+    const bool on = g_usGemTab == i;
+    if (on) display.fillRoundRect(tx, ty, tw, th, 8, INK);
+    ui_text(on ? F_B20 : F_R20, lbl[i], tx + tw / 2, ty, th, AL_CENTER, on ? PAPER : INK, on ? INK : PAPER);
+  }
+  g_usBtnA = {x, y, w / 2, h};
+  g_usBtnB = {x + w / 2, y, w - w / 2, h};
 }
 
 // 10h / 10h1 (Wi-Fi mode): a black square left of the plan pill, white Wi-Fi or plug for the link the reading came over.
@@ -71,8 +89,9 @@ inline void us_window(const UsWindow &w, int x, int y) {
 // ---------- pages ----------
 inline int us_pages(const UsReading &u, const UsProvider **list) {
   int n = 0;
-  if (u.claude.state != US_MISSING) list[n++] = &u.claude;
-  if (u.codex.state != US_MISSING) list[n++] = &u.codex;
+  if (u.claude.state != US_MISSING && u.claude.state != US_NONE) list[n++] = &u.claude;
+  if (u.codex.state != US_MISSING && u.codex.state != US_NONE) list[n++] = &u.codex;
+  if (u.gemini.state != US_MISSING && u.gemini.state != US_NONE) list[n++] = &u.gemini;
   return n;
 }
 
@@ -122,6 +141,7 @@ inline void us_message(const String &title, const String &sub, const String &bod
 
 inline void draw_usage() {
   if (display.getRotation() != g_usRot) display.setRotation(g_usRot);
+  g_usBtnA = g_usBtnB = UsBtn();
   UsReading u;
   bool have;
   UsNet net;
@@ -143,37 +163,53 @@ inline void draw_usage() {
                         " bằng cáp USB-C có truyền dữ liệu và để HeySticky Helper chạy. Muốn đọc qua Wi-Fi, bật Đọc qua Wi-Fi trong Cài đặt qua web."), "");
     else
       us_message(TR("Computer not found", "Không thấy máy tính"), TR("Start HeySticky Helper", "Mở HeySticky Helper"),
-                 String(TR("It runs on ", "Ứng dụng chạy trên ")) + mac + TR(", reads your Claude Code and Codex limits and shares them on this Wi-Fi.",
-                                                                         ", đọc giới hạn Claude Code và Codex rồi chia sẻ qua Wi-Fi này."), "");
+                 String(TR("It runs on ", "Ứng dụng chạy trên ")) + mac + TR(", reads your Claude, Codex and Gemini limits and shares them on this Wi-Fi.",
+                                                                         ", đọc giới hạn Claude, Codex và Gemini rồi chia sẻ qua Wi-Fi này."), "");
     return;
   }
-  const UsProvider *list[2];
+  const UsProvider *list[3];
   const int pages = us_pages(u, list);
   if (!pages) {
     us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
-    us_message(TR("Nothing to show", "Chưa có gì để hiện"), "", String(TR("Neither Claude Code nor Codex is installed on ", "Chưa cài Claude Code hay Codex trên ")) + mac + ".", "");
+    us_message(TR("Nothing to show", "Chưa có gì để hiện"), "", String(TR("Claude Code, Codex or Gemini is not installed on ", "Chưa cài Claude Code, Codex hay Gemini trên ")) + mac + ".", "");
     return;
   }
   g_usPage = constrain(g_usPage, 0, pages - 1);
   const UsProvider &p = *list[g_usPage];
-  const bool claude = &p == &u.claude;
-  us_frame(claude ? "Claude" : "Codex", p.state == US_OK ? p.plan : nullptr);
+  const bool claude = &p == &u.claude, codex = &p == &u.codex, gemini = &p == &u.gemini;
+  us_frame(claude ? "Claude" : codex ? "Codex" : "Gemini", p.state == US_OK ? p.plan : nullptr,
+           claude ? &ICON_AI_CLAUDE : codex ? &ICON_AI_CODEX : &ICON_AI_GEMINI);
   if (us_wifi()) us_link(p.state == US_OK ? p.plan : nullptr, u.cable);
   if (p.state == US_OK) {
     const bool land = us_land();
-    for (int i = 0; i < p.n; i++) us_window(p.w[i], land ? (i ? 432 : 40) : 40, land ? 176 : 144 + i * 276);
-    if (p.n > 1) {
-      if (land) display.fillRect(409, 160, 2, 200, INK);
-      else display.fillRect(40, 382, 400, 2, INK);
-    } else if (land) ui_wrap(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 432, 247, 328, 26, 2);
-    else ui_text(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 40, 380, 26);
+    const UsWindow *wins = gemini && g_usGemTab ? p.w2 : p.w;
+    const int wn = gemini && g_usGemTab ? p.n2 : p.n;
+    if (gemini) us_switch(land);
+    const int y0 = gemini ? (land ? 204 : 208) : (land ? 176 : 144);
+    const int step = gemini ? 242 : 276;
+    if (!wn) {
+      ui_wrap(F_R25, TR("No limit data for this model group yet.", "Chưa có dữ liệu giới hạn cho nhóm mô hình này."),
+              40, y0 + 24, land ? 720 : 400, 33, 4);
+    } else {
+      for (int i = 0; i < wn; i++) us_window(wins[i], land ? (i ? 432 : 40) : 40, land ? y0 : y0 + i * step);
+      if (wn > 1) {
+        if (land) display.fillRect(409, gemini ? 196 : 160, 2, gemini ? 184 : 200, INK);
+        else display.fillRect(40, gemini ? 428 : 382, 400, 2, INK);
+      } else if (land) ui_wrap(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 432, y0 + 71, 328, 26, 2);
+      else ui_text(F_R20, TR("Your plan has one limit.", "Gói của bạn có một giới hạn."), 40, gemini ? 426 : 380, 26);
+    }
   } else if (p.state == US_SIGNIN) {
-    us_message(claude ? TR("Claude Code not signed in", "Claude Code chưa đăng nhập") : TR("Codex not signed in", "Codex chưa đăng nhập"),
+    us_message(claude ? TR("Claude Code not signed in", "Claude Code chưa đăng nhập")
+                      : codex ? TR("Codex not signed in", "Codex chưa đăng nhập")
+                              : TR("Gemini not signed in", "Gemini chưa đăng nhập"),
                TR("Sign in on your Mac", "Đăng nhập trên Mac"),
                claude ? TR("In Terminal, run claude, then type /login.", "Trong Terminal, chạy claude rồi gõ /login.")
-                      : TR("In Terminal, run codex login.", "Trong Terminal, chạy codex login."), "");
+                      : codex ? TR("In Terminal, run codex login.", "Trong Terminal, chạy codex login.")
+                              : TR("In Terminal, run gemini and sign in with Google.", "Trong Terminal, chạy gemini rồi đăng nhập Google."), "");
   } else {
-    us_message(claude ? TR("Couldn't read Claude Code", "Không đọc được Claude Code") : TR("Couldn't read Codex", "Không đọc được Codex"), "",
+    us_message(claude ? TR("Couldn't read Claude Code", "Không đọc được Claude Code")
+                      : codex ? TR("Couldn't read Codex", "Không đọc được Codex")
+                              : TR("Couldn't read Gemini", "Không đọc được Gemini"), "",
                TR("HeySticky Helper tries again in a minute.", "HeySticky Helper sẽ thử lại sau một phút."), "");
   }
   us_footer(u, have, g_usPage, pages);
@@ -202,10 +238,10 @@ inline void draw_uspair(bool confirm) {
   const bool land = us_land();
   const String title = confirm ? TR("Pair with this Mac?", "Ghép nối với Mac này?") : TR("Pair with your Mac", "Ghép nối với Mac");
   const bool wifi = us_wifi();
-  const String body = confirm ? (wifi ? TR("This Mac wants to send your Claude and Codex limits to the Sticky over Wi-Fi.",
-                                           "Mac này muốn gửi giới hạn Claude và Codex tới Sticky qua Wi-Fi.")
-                                      : TR("This Mac wants to send your Claude and Codex limits to the Sticky over the USB cable.",
-                                           "Mac này muốn gửi giới hạn Claude và Codex tới Sticky qua cáp USB."))
+  const String body = confirm ? (wifi ? TR("This Mac wants to send your Claude, Codex and Gemini limits to the Sticky over Wi-Fi.",
+                                           "Mac này muốn gửi giới hạn Claude, Codex và Gemini tới Sticky qua Wi-Fi.")
+                                      : TR("This Mac wants to send your Claude, Codex and Gemini limits to the Sticky over the USB cable.",
+                                           "Mac này muốn gửi giới hạn Claude, Codex và Gemini tới Sticky qua cáp USB."))
                       : wifi ? TR("Plug the Sticky into your Mac. Then open Web setup on the Mac, choose AI Usage and paste the command into Terminal. Afterwards your limits come over Wi-Fi, so you can unplug it.",
                                   "Cắm Sticky vào Mac. Rồi mở Cài đặt qua web trên Mac, chọn Mức dùng AI và dán lệnh vào Terminal. Sau đó giới hạn được gửi qua Wi-Fi, nên bạn có thể rút cáp.")
                              : TR("Plug the Sticky into your Mac and keep it plugged in: your limits come over the cable. Open Web setup on the Mac, choose AI Usage and paste the command into Terminal.",

@@ -273,7 +273,8 @@ inline void us_task(void *) {
       if (r == USN_OK) { u.cable = cable; g_us = u; g_usHave = true; }
       xSemaphoreGive(g_usLock);
       g_usDirty = true;
-      Serial.printf("[usage] fetch %d over %s, claude %d, codex %d\n", r, cable ? "cable" : "Wi-Fi", u.claude.state, u.codex.state);
+      Serial.printf("[usage] fetch %d over %s, claude %d, codex %d, gemini %d\n", r, cable ? "cable" : "Wi-Fi",
+                    u.claude.state, u.codex.state, u.gemini.state);
     }
     vTaskDelay(pdMS_TO_TICKS(250));
   }
@@ -317,6 +318,7 @@ inline void api_usage() {
   d["at"] = have ? u.at : 0;
   d["claude"] = us_state_word(u.claude.state);
   d["codex"] = us_state_word(u.codex.state);
+  d["gemini"] = us_state_word(u.gemini.state);
   d["reached"] = net == USN_OK;
   d["wifi"] = us_wifi();
   String out;

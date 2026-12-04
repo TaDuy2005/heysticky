@@ -1,6 +1,6 @@
 // AI Usage (Figma 10*): HeySticky Helper's JSON -> what the ring screens show, and the words for windows and times.
 // No I/O here, so tools/usage_test.cpp checks it on the Mac.
-// JSON (helper/heysticky_helper.py): {"v":1,"at":epoch,"mac":"…","claude":{"state":"ok","plan":"Pro","w":[[mins,pct,reset]…]},"codex":{…}}
+// JSON (helper/heysticky_helper.py): {"v":1,"at":epoch,"mac":"…","claude":{"state":"ok","plan":"Pro","w":[[mins,pct,reset]…]},"codex":{…},"gemini":{"state":"ok","plan":"Pro","w":[…],"w2":[…]}}
 #pragma once
 #include <cstdio>
 #include <cstring>
@@ -10,8 +10,8 @@
 enum UsState : uint8_t { US_NONE, US_OK, US_SIGNIN, US_MISSING, US_ERROR };
 
 struct UsWindow { int mins = 0, pct = 0; long reset = 0; };  // reset 0 = the window hasn't started
-struct UsProvider { UsState state = US_NONE; char plan[16] = ""; UsWindow w[2]; int n = 0; };
-struct UsReading { long at = 0; char mac[48] = ""; UsProvider claude, codex; bool cable = false; };  // cable: the link it came over (set by usage.h)
+struct UsProvider { UsState state = US_NONE; char plan[16] = ""; UsWindow w[2], w2[2]; int n = 0, n2 = 0; };  // w2: optional second pool (Gemini's Claude & GPT tab)
+struct UsReading { long at = 0; char mac[48] = ""; UsProvider claude, codex, gemini; bool cable = false; };  // cable: the link it came over (set by usage.h)
 
 inline UsState us_state(const char *s) {
   if (!s) return US_NONE;
@@ -21,16 +21,22 @@ inline UsState us_state(const char *s) {
   return US_ERROR;
 }
 
+inline void us_windows(JsonArrayConst arr, UsWindow out[2], int &n) {
+  n = 0;
+  for (JsonArrayConst w : arr) {
+    if (n == 2 || w.size() < 3) break;
+    const int pct = w[1] | 0;
+    out[n++] = {w[0] | 0, pct < 0 ? 0 : pct > 100 ? 100 : pct, w[2] | 0L};
+  }
+}
+
 inline void us_provider(JsonObjectConst o, UsProvider &p) {
   p = UsProvider();
   p.state = us_state(o["state"] | (const char *)nullptr);
   snprintf(p.plan, sizeof p.plan, "%s", o["plan"] | "");
-  for (JsonArrayConst w : o["w"].as<JsonArrayConst>()) {
-    if (p.n == 2 || w.size() < 3) break;
-    const int pct = w[1] | 0;
-    p.w[p.n++] = {w[0] | 0, pct < 0 ? 0 : pct > 100 ? 100 : pct, w[2] | 0L};
-  }
-  if (p.state == US_OK && !p.n) p.state = US_SIGNIN;  // no figures to show
+  us_windows(o["w"].as<JsonArrayConst>(), p.w, p.n);
+  us_windows(o["w2"].as<JsonArrayConst>(), p.w2, p.n2);
+  if (p.state == US_OK && !p.n && !p.n2) p.state = US_SIGNIN;  // no figures to show
 }
 
 inline bool us_parse(const char *json, UsReading &r) {
@@ -41,6 +47,7 @@ inline bool us_parse(const char *json, UsReading &r) {
   snprintf(r.mac, sizeof r.mac, "%s", d["mac"] | "");
   us_provider(d["claude"], r.claude);
   us_provider(d["codex"], r.codex);
+  us_provider(d["gemini"], r.gemini);
   return true;
 }
 
