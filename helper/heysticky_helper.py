@@ -210,7 +210,8 @@ def read_gemini() -> dict:
     if proc.returncode != 0 or not isinstance(data, dict) or data.get("status") != "SUCCESS":
         text = (proc.stdout + proc.stderr).lower()
         return {"state": "signin" if any(k in text for k in ("auth", "login", "sign")) else "error"}
-    groups = ((data.get("command") or {}).get("data") or {}).get("groups") or []
+    cmd_data = (data.get("command") or {}).get("data") or {}
+    groups = cmd_data.get("groups") or []
     w, w2 = [], []
     for g in groups:
         name = str(g.get("name") or "").lower()
@@ -219,7 +220,9 @@ def read_gemini() -> dict:
             w = wins
         elif ("claude" in name or "gpt" in name) and not w2:
             w2 = wins
-    return {"state": "ok" if (w or w2) else "signin", "plan": "", "w": w, "w2": w2}
+    # ponytail: agy /usage doesn't expose tier yet; falls back to "Pro" (or config.json gemini_plan)
+    plan = str(cmd_data.get("plan") or cmd_data.get("tier") or load_config().get("gemini_plan") or "Pro").title()
+    return {"state": "ok" if (w or w2) else "signin", "plan": plan, "w": w, "w2": w2}
 
 
 def mac_name() -> str:
