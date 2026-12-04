@@ -8,3 +8,5 @@ PLAN.md
 PLAN_AI.md
 .archify
 __pycache__/
+graphify-out/
+
