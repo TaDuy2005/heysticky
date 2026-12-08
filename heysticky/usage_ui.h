@@ -171,7 +171,7 @@ inline void draw_usage() {
   const int pages = us_pages(u, list);
   if (!pages) {
     us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
-    us_message(TR("Nothing to show", "Chưa có gì để hiện"), "", String(TR("Claude Code, Codex or Gemini is not installed on ", "Chưa cài Claude Code, Codex hay Gemini trên ")) + mac + ".", "");
+    us_message(TR("Nothing to show", "Chưa có gì để hiện"), "", String(TR("None of Claude Code, Codex or Gemini is installed on ", "Chưa cài Claude Code, Codex hay Gemini trên ")) + mac + ".", "");
     return;
   }
   g_usPage = constrain(g_usPage, 0, pages - 1);

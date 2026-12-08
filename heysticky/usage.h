@@ -27,7 +27,7 @@ constexpr uint8_t US_FAILS_SHOWN = 3;        // failures in a row before 10b (Co
 constexpr uint32_t US_PAIR_WAIT_MS = 85000;  // the helper waits 90 s for the tap
 constexpr uint16_t US_CONNECT_MS = 6000;
 constexpr uint32_t US_READ_MS = 35000;       // the helper may take ~30 s for its first reading
-constexpr uint32_t US_USB_GAP_MS = 12000;    // the helper asks every 5 s: nothing this long = no helper on the cable
+constexpr uint32_t US_USB_GAP_MS = 12000;    // the helper asks every 2 s: nothing this long = no helper on the cable
 
 inline bool us_paired() { return cfg_get("us_key").length() == 64 && cfg_get("us_fp").length() == 64; }
 inline bool us_wifi() { return cfg_get("us_wifi") == "1"; }  // "Read over Wi-Fi"; off = the USB cable
