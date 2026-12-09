@@ -124,7 +124,7 @@ inline void draw_home() {
   read_indoor(g_shown.indoor, g_shown.humidity);
   home_indoor(g_shown.indoor, g_shown.humidity);
   home_today(g_shown.today = today_count());
-  ui_page_counter("1/2");
+  ui_page_counter("1/3");
 }
 
 // Partial updates for Home: clock each minute, weather on fetch, indoor/battery/Wi-Fi on change.

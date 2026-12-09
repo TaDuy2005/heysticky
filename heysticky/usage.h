@@ -257,8 +257,11 @@ inline void us_task(void *) {
   uint32_t last = 0;
   bool first = true;
   uint8_t fails = 0;
+  bool gone = false;  // the last cable fetch heard no helper at all
   while (g_usRun) {
-    if (first || g_usNow || millis() - last >= (fails && fails < US_FAILS_SHOWN ? US_RETRY_MS : US_EVERY_MS)) {
+    // gone + a WANT? since: the helper is back (Mac woke, service restarted), so don't sit out US_EVERY_MS
+    if (first || g_usNow || (gone && int32_t(g_usUsbAt - last) > 0) ||
+        millis() - last >= (fails && fails < US_FAILS_SHOWN ? US_RETRY_MS : US_EVERY_MS)) {
       first = false;
       g_usNow = false;
       last = millis();
@@ -266,6 +269,7 @@ inline void us_task(void *) {
       UsReading u;
       const bool cable = !us_wifi() || (g_plugged && g_usUsbAt && millis() - g_usUsbAt < US_USB_GAP_MS);
       UsNet r = cable ? us_usb_fetch(body) : us_request("GET", "/usage", &body);
+      gone = cable && r == USN_NOTFOUND && !g_usSaidYes;
       if (r == USN_OK && !us_parse(body.c_str(), u)) { r = USN_NOTFOUND; Serial.printf("[usage] unreadable reply (%u bytes)\n", body.length()); }
       fails = r == USN_NOTFOUND ? min<uint8_t>(fails + 1, US_FAILS_SHOWN) : 0;  // a slip right after Wi-Fi joins: retry soon, keep "Connecting…"
       xSemaphoreTake(g_usLock, portMAX_DELAY);
