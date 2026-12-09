@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HeySticky Helper: reads this Mac's Claude Code and Codex plan limits and serves them to one paired Sticky.
+"""HeySticky Helper: reads this Mac's Claude Code, Codex and Gemini plan limits and serves them to one paired Sticky.
 
     heysticky_helper.py pair     # once, over the USB cable: the Sticky shows "Pair with this Mac?" and you tap Pair
     heysticky_helper.py run      # the background service (launchd starts it at login)
@@ -19,6 +19,7 @@ How the limits are read (the same calls as vorssaint-utils and Agent Jam, writte
   Claude: Claude Code's control request `get_usage`; if that has no plan, `claude -p /usage` and the figures it
           saves in ~/.claude.json (cachedUsageUtilization).
   Codex:  `codex app-server`, `account/rateLimits/read`.
+  Gemini: `agy -p /usage --output-format json` (Antigravity CLI: Gemini Models + Claude & GPT models).
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ FRESH_S = 55          # a reading this old is read again when the Sticky asks
 CLI_TIMEOUT_S = 25
 USAGE_CMD_EVERY_S = 300  # `claude -p /usage` (the fallback) at most this often
 CH343 = (6790, 21971)    # 1A86:55D3, the Sticky's USB-serial chip
-USB_POLL_S = 5           # calibration knob: how often the cable link asks the Sticky whether it wants a reading
+USB_POLL_S = 2           # calibration knob: how often the cable link asks the Sticky whether it wants a reading
 BIN_DIRS = [os.path.join(HOME, ".local/bin"), os.path.join(HOME, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin",
             os.path.join(HOME, ".npm-global/bin"), os.path.join(HOME, ".bun/bin"), os.path.join(HOME, ".volta/bin")]
 
@@ -171,6 +172,59 @@ def read_codex() -> dict:
     return {"state": "ok" if w else "signin", "plan": str(rl.get("planType") or "").title(), "w": w}
 
 
+def agy_windows(buckets: list[dict]) -> list[list[int]]:
+    """Map Antigravity /usage buckets (5h, weekly) to [[mins, pct_used, reset_epoch]], shortest window first."""
+    out = []
+    for b in buckets:
+        rem = b.get("remaining_fraction")
+        if not isinstance(rem, (int, float)):
+            continue
+        win = str(b.get("window") or "").lower()
+        mins = 300 if win == "5h" else 10080 if win == "weekly" else 1440
+        pct = round(min(100, max(0, (1.0 - float(rem)) * 100)))
+        rst = epoch(b.get("reset_time")) if b.get("reset_time") else 0
+        out.append([mins, pct, rst if rst > 0 else 0])
+    out.sort(key=lambda x: x[0])
+    return out[:2]
+
+
+def read_gemini() -> dict:
+    exe = find_exe("agy")
+    if not exe:
+        return {"state": "missing"}
+    try:
+        proc = subprocess.run([exe, "-p", "/usage", "--output-format", "json"],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              env=cli_env(), timeout=CLI_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return {"state": "error"}
+    data = None
+    for chunk in (proc.stdout.strip(), *reversed(proc.stdout.splitlines())):
+        if not chunk.strip():
+            continue
+        try:
+            data = json.loads(chunk)
+            break
+        except ValueError:
+            continue
+    if proc.returncode != 0 or not isinstance(data, dict) or data.get("status") != "SUCCESS":
+        text = (proc.stdout + proc.stderr).lower()
+        return {"state": "signin" if any(k in text for k in ("auth", "login", "sign")) else "error"}
+    cmd_data = (data.get("command") or {}).get("data") or {}
+    groups = cmd_data.get("groups") or []
+    w, w2 = [], []
+    for g in groups:
+        name = str(g.get("name") or "").lower()
+        wins = agy_windows(g.get("buckets") or [])
+        if "gemini" in name and not w:
+            w = wins
+        elif ("claude" in name or "gpt" in name) and not w2:
+            w2 = wins
+    # ponytail: agy /usage doesn't expose tier yet; falls back to "Pro" (or config.json gemini_plan)
+    plan = str(cmd_data.get("plan") or cmd_data.get("tier") or load_config().get("gemini_plan") or "Pro").title()
+    return {"state": "ok" if (w or w2) else "signin", "plan": plan, "w": w, "w2": w2}
+
+
 def mac_name() -> str:
     try:
         return subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True).stdout.strip() or "Mac"
@@ -180,7 +234,8 @@ def mac_name() -> str:
 
 def read_all() -> dict:
     out = {}
-    threads = [threading.Thread(target=lambda k=k, f=f: out.__setitem__(k, f())) for k, f in (("claude", read_claude), ("codex", read_codex))]
+    threads = [threading.Thread(target=lambda k=k, f=f: out.__setitem__(k, f()))
+               for k, f in (("claude", read_claude), ("codex", read_codex), ("gemini", read_gemini))]
     for t in threads:
         t.start()
     for t in threads:
@@ -236,15 +291,20 @@ class Cache:
             self.busy = False
 
     def get(self) -> dict | None:
-        """The last reading; starts a new one when it is old. Only waits when there is none yet."""
+        """The latest reading; when stale, waits briefly (~8 s) for the refresh so reopens show fresh numbers."""
         with self.lock:
-            stale, busy = time.time() - self.at > FRESH_S, self.busy
+            stale, busy, prev_at = time.time() - self.at > FRESH_S, self.busy, self.at
             if stale and not busy:
                 self.busy = True
                 threading.Thread(target=self.refresh, daemon=True).start()
-        end = time.time() + CLI_TIMEOUT_S + 5
-        while self.data is None and time.time() < end:
-            time.sleep(0.2)
+        if self.data is None:
+            end = time.time() + CLI_TIMEOUT_S + 5
+            while self.data is None and time.time() < end:
+                time.sleep(0.2)
+        elif stale:
+            end = time.time() + 8
+            while self.at == prev_at and self.busy and time.time() < end:
+                time.sleep(0.2)
         return self.data
 
 
@@ -302,6 +362,7 @@ def serve() -> None:
         def handle_error(self, request, client_address):  # a failed handshake: one line, not a traceback
             log(f"{client_address[0]} connection failed: {sys.exc_info()[1]!r}")
 
+    threading.Thread(target=Handler.cache.get, daemon=True).start()  # pre-warm so first open is instant
     threading.Thread(target=usb_loop, args=(Handler.cache,), daemon=True).start()
     srv = Server(("0.0.0.0", PORT), Handler)
     log(f"serving on port {PORT}" + ("" if load_config().get("key") else " (not paired: run pair)"))

@@ -27,7 +27,7 @@ constexpr uint8_t US_FAILS_SHOWN = 3;        // failures in a row before 10b (Co
 constexpr uint32_t US_PAIR_WAIT_MS = 85000;  // the helper waits 90 s for the tap
 constexpr uint16_t US_CONNECT_MS = 6000;
 constexpr uint32_t US_READ_MS = 35000;       // the helper may take ~30 s for its first reading
-constexpr uint32_t US_USB_GAP_MS = 12000;    // the helper asks every 5 s: nothing this long = no helper on the cable
+constexpr uint32_t US_USB_GAP_MS = 12000;    // the helper asks every 2 s: nothing this long = no helper on the cable
 
 inline bool us_paired() { return cfg_get("us_key").length() == 64 && cfg_get("us_fp").length() == 64; }
 inline bool us_wifi() { return cfg_get("us_wifi") == "1"; }  // "Read over Wi-Fi"; off = the USB cable
@@ -273,7 +273,8 @@ inline void us_task(void *) {
       if (r == USN_OK) { u.cable = cable; g_us = u; g_usHave = true; }
       xSemaphoreGive(g_usLock);
       g_usDirty = true;
-      Serial.printf("[usage] fetch %d over %s, claude %d, codex %d\n", r, cable ? "cable" : "Wi-Fi", u.claude.state, u.codex.state);
+      Serial.printf("[usage] fetch %d over %s, claude %d, codex %d, gemini %d\n", r, cable ? "cable" : "Wi-Fi",
+                    u.claude.state, u.codex.state, u.gemini.state);
     }
     vTaskDelay(pdMS_TO_TICKS(250));
   }
@@ -286,10 +287,10 @@ inline void us_task(void *) {
 inline void usage_run(bool want) {
   if (!g_usLock) g_usLock = xSemaphoreCreateMutex();
   want = want && us_paired();
-  if (want && !g_usTask) {
+  if (want) {
     g_usRun = true;
-    xTaskCreatePinnedToCore(us_task, "usage", 8192, nullptr, 1, &g_usTask, 0);
-  } else if (!want) g_usRun = false;
+    if (!g_usTask) xTaskCreatePinnedToCore(us_task, "usage", 8192, nullptr, 1, &g_usTask, 0);
+  } else g_usRun = false;
 }
 
 inline void usage_now(UsReading &u, bool &have, UsNet &net) {  // a copy for drawing
@@ -317,6 +318,7 @@ inline void api_usage() {
   d["at"] = have ? u.at : 0;
   d["claude"] = us_state_word(u.claude.state);
   d["codex"] = us_state_word(u.codex.state);
+  d["gemini"] = us_state_word(u.gemini.state);
   d["reached"] = net == USN_OK;
   d["wifi"] = us_wifi();
   String out;

@@ -259,6 +259,13 @@ Ideas being weighed. None of them is promised.
   Sticky sends the WAV as base64 in one request (`input_audio` in `/chat/completions`), converting it while
   sending so PSRAM holds no second copy. The sorting step works already: set the AI URL on the phone page to
   `https://generativelanguage.googleapis.com/v1beta/openai`.
+- **OpenRouter credit in AI Usage** (2026-12-08). A page that shows what is left on OpenRouter. `GET /api/v1/credits`
+  gives the account's `total_credits` and `total_usage` (balance = credits − usage) but needs a management key, which
+  can also make and delete keys. `GET /api/v1/key` works with a normal key and gives that key's `limit`,
+  `limit_remaining`, `limit_reset` and spend per day, week and month; `limit_remaining` is `null` when the key has no
+  limit. No CLI to find on the Mac, so the user pastes a key. *Open:* read it in the Mac helper (key stays on the Mac)
+  or on the Sticky over Wi-Fi (no Mac needed, key on the device); a dollar figure, or a ring when the key has a weekly
+  or monthly limit.
 
 ## Imporve Battery Usage
 

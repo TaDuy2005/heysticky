@@ -550,7 +550,7 @@ async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  const link=[E('div',{className:'g',style:'margin:14px 0 10px;overflow:visible'},E('div',{className:'r',style:'border-radius:6px'},tip,wsw)),  // the tip hangs out of the box
   E('p',{className:'sd',style:'font-weight:600',textContent:L('⚠  Wi-Fi may not work on office, school or guest networks that stop devices from reaching each other. Use the cable there.','⚠  Wi-Fi có thể không dùng được trên mạng văn phòng, trường học hoặc mạng khách vì các mạng này chặn thiết bị kết nối với nhau. Hãy dùng cáp ở đó.')})];
  v.append(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('MAC HELPER','HELPER CHO MAC')}),desc,slot));
- if(!U.paired){desc.textContent=L('See your Claude and Codex plan limits on the Sticky. HeySticky Helper runs on your Mac, reads them and shares them with this Sticky only.','Xem giới hạn gói Claude và Codex trên Sticky. HeySticky Helper chạy trên Mac, đọc các giới hạn và chỉ chia sẻ với Sticky này.');
+ if(!U.paired){desc.textContent=L('See your Claude, Codex and Gemini plan limits on the Sticky. HeySticky Helper runs on your Mac, reads them and shares them with this Sticky only.','Xem giới hạn gói Claude, Codex và Gemini trên Sticky. HeySticky Helper chạy trên Mac, đọc các giới hạn và chỉ chia sẻ với Sticky này.');
   const copy=E('button',{type:'button',className:'k',style:'margin-top:0',textContent:L('Copy command','Sao chép lệnh')});
   copy.onclick=()=>{const t=E('textarea',{value:HELPER});document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}t.remove();  // http page: no navigator.clipboard
    copy.textContent=ok?L('Copied','Đã sao chép'):L('Select and copy it','Hãy chọn và sao chép');setTimeout(()=>copy.textContent=L('Copy command','Sao chép lệnh'),2000)};
@@ -568,7 +568,7 @@ async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  const word=s=>s==='ok'?L('Reading, ','Đang đọc, ')+ago():s==='signin'?L('Sign in on the Mac','Đăng nhập trên Mac'):s==='missing'?L('Not installed','Chưa cài'):s==='error'?L('Couldn\'t read','Không đọc được'):U.reached?'':L('Open AI Usage on the Sticky','Mở Mức dùng AI trên Sticky');
  const row=(k,s)=>E('div',{className:'r'},E('b',{className:'n',textContent:k}),E('small',{textContent:word(s)}));
  slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:U.mac||'Mac'}),del),...link,
-  E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex)))}
+  E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex),row('Gemini',U.gemini)))}
 let A={};
 async function aiLoad(){try{A=await(await api('/api/ai')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
 const SVC={stt:()=>L('Speech-to-text','Giọng nói thành chữ'),nai:()=>L('AI for notes & to-dos','AI cho ghi chú & việc cần làm')};
