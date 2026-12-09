@@ -1118,9 +1118,10 @@ inline void sd_watch() {
   pending = -1;
   Serial.printf("[sd] card %s\n", in ? "in" : "out");
   if (!in) { rd::close(); SD.end(); g_sdOk = false; }
-  else if (g_screen == SCR_SDCARD) sd_files_scan();  // mounts, and 04i shows the file count
-  else sd_mount();
-  if (g_screen == SCR_ABOUT || g_screen == SCR_SDCARD) g_redraw = true;
+  else if (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK) sd_mount();  // mid-edit: keep the list g_ed.idx points into
+  else todo_retry();  // mounts and reads this card's /todo.md: boot read nothing if the card went in later
+  if (in && g_screen == SCR_SDCARD) sd_files_scan();  // 04i shows the file count
+  if (g_screen == SCR_ABOUT || g_screen == SCR_SDCARD || (in && g_screen == SCR_TODO)) g_redraw = true;
   else if (g_screen == SCR_FILES && !in) show(SCR_SDCARD);
   else if (reader_screen(g_screen) && !in) show(SCR_RDNOSD);  // the book was on the card
 }
