@@ -146,7 +146,12 @@ inline void draw_usage() {
   bool have;
   UsNet net;
   usage_now(u, have, net);
-  const String mac = cfg_get("us_mac", "Mac");
+  // Named Mac: the reading's, else the one read over Wi-Fi, else on the cable the only one ("your Mac" for several)
+  const int s = us_sel();
+  const String mac = have && u.mac[0] ? String(u.mac)
+                     : s < 0          ? String("Mac")
+                     : us_wifi() || us_count() == 1 ? String(g_usMacs[s].name)
+                                                    : String(TR("your Mac", "Mac của bạn"));
   if (!have) {  // nothing read yet: connecting, or the Mac isn't answering (10b Wi-Fi mode, 10b1 cable mode)
     us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
     const bool wifi = us_wifi();
@@ -248,7 +253,10 @@ inline void draw_uspair(bool confirm) {
                                   "Cắm Sticky vào Mac và giữ cắm: giới hạn được gửi qua cáp. Mở Cài đặt qua web trên Mac, chọn Mức dùng AI và dán lệnh vào Terminal.");
   const String label = confirm ? TR("Computer", "Máy tính") : TR("USB cable", "Cáp USB");
   const String value = confirm ? g_usAskName : g_plugged ? TR("Plugged in", "Đã cắm") : TR("Not plugged in", "Chưa cắm");
-  const String hint = confirm ? TR("Tap Pair only if you just ran the command on it.", "Chỉ nhấn Ghép nối nếu bạn vừa chạy lệnh trên Mac này.")
+  const String hint = confirm ? String(TR("Tap Pair only if you just ran the command on it.", "Chỉ nhấn Ghép nối nếu bạn vừa chạy lệnh trên Mac này.")) +
+                                    (g_usReplace.length() ? String(TR(" It replaces ", " Mac này thay cho ")) + g_usReplace +
+                                                                TR(": the Sticky keeps 3 Macs.", ": Sticky giữ tối đa 3 Mac.")
+                                                          : String())
                       : g_plugged ? TR("Now run the command on your Mac.", "Giờ hãy chạy lệnh trên Mac.")
                                   : TR("Use a data cable. Charge-only cables don't work.", "Dùng cáp có truyền dữ liệu. Cáp chỉ sạc sẽ không dùng được.");
   g_usBtnB = UsBtn();

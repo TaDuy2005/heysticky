@@ -114,6 +114,55 @@ inline bool us_hw_parse(const char *s, uint8_t out[6]) {
   return true;
 }
 
+// ---------- paired Macs: up to US_MACS, flash us_m0..us_m2 (one JSON each), us_sel = the one read over Wi-Fi ----------
+constexpr int US_MACS = 3;
+struct UsMac { char key[65] = "", fp[65] = "", host[64] = "", ip[16] = "", hw[18] = "", name[72] = ""; int port = 0; long seq = 0; };
+
+inline bool us_used(const UsMac &m) { return us_hex64(m.key) && us_hex64(m.fp); }
+
+// Where a pairing from `host` goes: that Mac's own slot (paired again: a reinstalled helper), else a free one,
+// else the Mac paired longest ago (lowest seq).
+inline int us_slot_for(const UsMac m[US_MACS], const char *host) {
+  int free = -1, oldest = 0;
+  for (int i = 0; i < US_MACS; i++) {
+    if (!us_used(m[i])) { if (free < 0) free = i; continue; }
+    if (host[0] && !strcmp(m[i].host, host)) return i;
+    if (m[i].seq < m[oldest].seq) oldest = i;
+  }
+  return free >= 0 ? free : oldest;
+}
+
+inline long us_next_seq(const UsMac m[US_MACS]) {
+  long s = 0;
+  for (int i = 0; i < US_MACS; i++) if (us_used(m[i]) && m[i].seq > s) s = m[i].seq;
+  return s + 1;
+}
+
+inline size_t us_mac_json(const UsMac &m, char *out, size_t n) {
+  JsonDocument d;
+  d["key"] = m.key; d["fp"] = m.fp; d["host"] = m.host; d["ip"] = m.ip; d["hw"] = m.hw; d["name"] = m.name;
+  d["port"] = m.port; d["seq"] = m.seq;
+  return serializeJson(d, out, n);
+}
+
+inline bool us_mac_parse(const char *json, UsMac &m) {  // false (and m empty) for anything that isn't a whole pairing
+  m = UsMac();
+  JsonDocument d;
+  if (!json || !*json || deserializeJson(d, json)) return false;
+  snprintf(m.key, sizeof m.key, "%s", d["key"] | "");
+  snprintf(m.fp, sizeof m.fp, "%s", d["fp"] | "");
+  snprintf(m.host, sizeof m.host, "%s", d["host"] | "");
+  snprintf(m.ip, sizeof m.ip, "%s", d["ip"] | "");
+  snprintf(m.hw, sizeof m.hw, "%s", d["hw"] | "");
+  snprintf(m.name, sizeof m.name, "%s", d["name"] | "");
+  if (!m.name[0]) snprintf(m.name, sizeof m.name, "Mac");
+  m.port = d["port"] | 0;
+  m.seq = d["seq"] | 0L;
+  if (us_used(m) && m.port > 0 && m.port < 65536) return true;
+  m = UsMac();
+  return false;
+}
+
 // Cable link (the default), lines from the helper, each signed with HMAC-SHA256 under the pairing key:
 //   "HEYSTICKY WANT? <ip> <hw> <sig of "<ip> <hw>">"   every few seconds: does the Sticky want a reading?
 //                                                     ("HEYSTICKY WANT 0 UNKNOWN": not signed with its key)

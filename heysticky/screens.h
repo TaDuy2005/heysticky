@@ -264,7 +264,14 @@ inline void usage_loop() {
     }
   }
   if (g_screen != SCR_USAGE) return;
-  if (g_usNet == USN_FORGOT) { us_forget(); show(SCR_USPAIR); return; }  // the Mac no longer knows this Sticky
+  if (g_usNet == USN_FORGOT) {  // that Mac no longer knows this Sticky: drop it, keep the others
+    us_drop(g_usLost);
+    g_usLost = -1;
+    if (!us_paired()) { show(SCR_USPAIR); return; }
+    g_usNow = true;
+    show(SCR_USAGE);
+    return;
+  }
   if (g_usDirty || millis() - drawn >= 60000) {
     g_usDirty = false;
     drawn = millis();

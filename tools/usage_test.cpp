@@ -91,5 +91,29 @@ int main() {
   snprintf(line, sizeof line, "HEYSTICKY USAGE %.63s {\"v\":1}", k);
   assert(!us_usage_json(line, sig));  // short signature
 
+  // Paired Macs: where a pairing goes, and the flash JSON.
+  UsMac m[US_MACS];
+  auto mac = [&](int i, const char *host, long seq) {
+    snprintf(m[i].key, 65, "%s", k); snprintf(m[i].fp, 65, "%s", k); snprintf(m[i].host, 64, "%s", host);
+    m[i].port = 8767; m[i].seq = seq;
+  };
+  assert(us_slot_for(m, "A.local") == 0 && us_next_seq(m) == 1);  // none yet
+  mac(0, "A.local", 1);
+  assert(us_slot_for(m, "A.local") == 0);   // same Mac again (reinstalled helper): its own slot
+  assert(us_slot_for(m, "B.local") == 1);   // another Mac: a free slot
+  mac(1, "B.local", 2), mac(2, "C.local", 3);
+  assert(us_slot_for(m, "D.local") == 0 && us_next_seq(m) == 4);  // full: the one paired longest ago
+  m[0].seq = 4;
+  assert(us_slot_for(m, "D.local") == 1);
+  assert(us_slot_for(m, "C.local") == 2);
+  m[1] = UsMac();
+  assert(us_slot_for(m, "D.local") == 1);   // a gap after an unpair is reused
+  char js2[512];
+  assert(us_mac_json(m[2], js2, sizeof js2) > 0);
+  UsMac back;
+  assert(us_mac_parse(js2, back) && eq(back.host, "C.local") && eq(back.key, k) && back.port == 8767 && back.seq == 3);
+  assert(eq(back.name, "Mac"));             // no name saved: "Mac"
+  assert(!us_mac_parse("", back) && !us_mac_parse("{\"key\":\"x\"}", back) && !us_used(back));
+
   puts("usage_test: all passed");
 }
