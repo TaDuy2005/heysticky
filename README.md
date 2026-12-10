@@ -56,8 +56,12 @@ start. Notes, to-dos and settings stay.
 
 ### 2. Connect your phone
 
-With no saved Wi-Fi, the Sticky opens **Web setup** by itself (later, turn it on in Settings). Two buttons at the top
-pick how your phone connects:
+A new Sticky opens **Get started**. Pick English or Tiếng Việt, then scan the QR code to join the Sticky's hotspot.
+The phone page opens by itself (or open `192.168.4.1`) and walks you through your Wi-Fi, then your name and city. Tap
+**Done** on the phone and the hotspot turns off.
+
+To come back to the phone page later, open **Settings › Web setup**. Two buttons at the top pick how your phone
+connects:
 
 - **Hotspot:** the Sticky starts its own hotspot, `HeySticky-Setup`, with a new random password each time. Scan the QR
   code to join, then open `192.168.4.1`, or let the page open by itself.
@@ -70,8 +74,8 @@ pick how your phone connects:
 
 ### 3. Set up
 
-On the phone page, set **Profile** (name, city) and **Wi-Fi** (up to 5 networks, or stay offline). Turn Web setup off
-on the Sticky when you're done. For voice input, continue with [AI setup](#ai-setup).
+On the phone page, change **Profile** (name, city) and **Wi-Fi** (up to 5 networks, or stay offline) any time. Turn
+Web setup off on the Sticky when you're done. For voice input, continue with [AI setup](#ai-setup).
 
 ## Features
 
@@ -98,7 +102,7 @@ Contents, font and text size. Laid out by the <a href="https://github.com/crossp
 Reader</a> engine, built in.</td>
 </tr>
 <tr>
-<td><img src="assets/screens/listening.png" alt="Listening" width="200"></td>
+<td><img src="assets/screens/listening.png" alt="Listening: the HeySticky mascot waves above a moving sound wave" width="200"></td>
 <td><b>AI voice.</b> Hold the top button and talk (up to 60 s). An AI turns it into to-dos with deadlines
 ("tomorrow at 9") or a note written your way, in English, Vietnamese or both. Needs your own API key
 (<a href="#ai-setup">AI setup</a>).</td>
