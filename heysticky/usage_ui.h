@@ -259,41 +259,50 @@ inline void us_btn(UsBtn &b, int x, int y, int w, bool filled, const String &lab
   ui_button(x, y, w, 72, filled, nullptr, label);
 }
 
+// 10e: which Mac, in the middle of the screen, then Pair / Cancel (and, with all slots taken, which Mac it replaces)
+inline void draw_usconfirm(bool land) {
+  const int H = display.height();
+  const String rep = g_usReplace.length() ? String(TR("It replaces ", "Mac này thay cho ")) + g_usReplace +
+                                                TR(": the Sticky keeps 3 Macs.", ": Sticky giữ tối đa 3 Mac.")
+                                          : String();
+  const String pair = TR("Pair", "Ghép nối"), cancel = TR("Cancel", "Hủy");
+  const int w = land ? 380 : 400, boxH = land ? 102 : 115;
+  const int top = us_wrap(F_X32, TR("Pair with this Mac?", "Ghép nối với Mac này?"), 40, land ? 140 : 144, w, 42);
+  const int rl = rep.length() ? ui_wrap(F_R20, rep, 40, 0, w, 26, 4, AL_LEFT, false) : 0;
+  const int blockH = boxH + (rl ? 8 + rl * 26 : 0);
+  const int btnY = land ? top + (H - 40 - top - 156) / 2 : H - 40 - 156;  // landscape: level with the box; portrait: at the bottom
+  const int y = top + ((land ? H - 40 : btnY) - top - blockH) / 2;    // the box between the title and what is under it
+  const int under = us_box(40, y, w, TR("Computer", "Máy tính"), g_usAskName);
+  if (rl) us_wrap(F_R20, rep, 40, under + 8, w, 26);
+  const int bx = land ? 448 : 40, bw = land ? 312 : 400;
+  us_btn(g_usBtnA, bx, btnY, bw, true, pair);
+  us_btn(g_usBtnB, bx, btnY + 84, bw, false, cancel);
+}
+
 inline void draw_uspair(bool confirm) {
   if (display.getRotation() != g_usRot) display.setRotation(g_usRot);
   us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
   ui_battery_pct();
   const bool land = us_land();
-  const String title = confirm ? TR("Pair with this Mac?", "Ghép nối với Mac này?") : TR("Pair with your Mac", "Ghép nối với Mac");
-  const bool wifi = us_wifi();
-  const String body = confirm ? (wifi ? TR("This Mac wants to send your Claude, Codex and Gemini limits to the Sticky over Wi-Fi.",
-                                           "Mac này muốn gửi giới hạn Claude, Codex và Gemini tới Sticky qua Wi-Fi.")
-                                      : TR("This Mac wants to send your Claude, Codex and Gemini limits to the Sticky over the USB cable.",
-                                           "Mac này muốn gửi giới hạn Claude, Codex và Gemini tới Sticky qua cáp USB."))
-                      : String();  // 10d/10g: us_steps
-  const String label = confirm ? TR("Computer", "Máy tính") : TR("USB cable", "Cáp USB");
-  const String value = confirm ? g_usAskName : g_plugged ? TR("Plugged in", "Đã cắm") : TR("Not plugged in", "Chưa cắm");
-  const String hint = confirm ? String(TR("Tap Pair only if you just ran the command on it.", "Chỉ nhấn Ghép nối nếu bạn vừa chạy lệnh trên Mac này.")) +
-                                    (g_usReplace.length() ? String(TR(" It replaces ", " Mac này thay cho ")) + g_usReplace +
-                                                                TR(": the Sticky keeps 3 Macs.", ": Sticky giữ tối đa 3 Mac.")
-                                                          : String())
-                      : g_plugged ? String() : String(TR("Use a data cable.", "Dùng cáp có truyền dữ liệu."));
   g_usBtnB = UsBtn();
-  if (land) {  // text left, box and buttons right (10e: the hint goes left too)
-    int y = us_wrap(F_X32, title, 40, 140, 380, 42) + 8;
-    y = confirm ? us_wrap(F_R20, body, 40, y, 380, 28) : us_steps(40, y + 4, 380, true, wifi);
-    if (confirm) us_wrap(F_R20, hint, 40, y + 16, 380, 28);
+  if (confirm) return draw_usconfirm(land);
+  // 10d/10g: the steps, the cable's state, Open Web setup
+  const String title = TR("Pair with your Mac", "Ghép nối với Mac");
+  const bool wifi = us_wifi();
+  const String label = TR("USB cable", "Cáp USB");
+  const String value = g_plugged ? TR("Plugged in", "Đã cắm") : TR("Not plugged in", "Chưa cắm");
+  const String hint = g_plugged ? String() : String(TR("Use a data cable.", "Dùng cáp có truyền dữ liệu."));
+  const String open = TR("Open Web setup", "Mở Cài đặt qua web");
+  if (land) {  // steps left, box and button right
+    us_steps(40, us_wrap(F_X32, title, 40, 140, 380, 42) + 12, 380, true, wifi);
     int ry = us_box(448, 140, 312, label, value) + 10;
-    if (!confirm && hint.length()) ry = us_wrap(F_R20, hint, 448, ry, 312, 26) + 10;
-    us_btn(g_usBtnA, 448, ry, 312, true, confirm ? TR("Pair", "Ghép nối") : TR("Open Web setup", "Mở Cài đặt qua web"));
-    if (confirm) us_btn(g_usBtnB, 448, ry + 84, 312, false, TR("Cancel", "Hủy"));
+    if (hint.length()) ry = us_wrap(F_R20, hint, 448, ry, 312, 26) + 10;
+    us_btn(g_usBtnA, 448, ry, 312, true, open);
   } else {
-    int y = us_wrap(F_X32, title, 40, 144, 400, 42) + 8;
-    y = confirm ? us_wrap(F_R25, body, 40, y, 400, 33) + 24 : us_steps(40, y + 8, 400, false, wifi) + 12;
+    int y = us_steps(40, us_wrap(F_X32, title, 40, 144, 400, 42) + 16, 400, false, wifi) + 12;
     y = us_box(40, y, 400, label, value) + 8;
     y = hint.length() ? us_wrap(F_R20, hint, 40, y, 400, 26) + 16 : y + 16;
-    us_btn(g_usBtnA, 40, y, 400, true, confirm ? TR("Pair", "Ghép nối") : TR("Open Web setup", "Mở Cài đặt qua web"));
-    if (confirm) us_btn(g_usBtnB, 40, y + 84, 400, false, TR("Cancel", "Hủy"));
+    us_btn(g_usBtnA, 40, y, 400, true, open);
   }
 }
 
