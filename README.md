@@ -237,7 +237,7 @@ is one Python file that runs on macOS's own Python 3 and starts at login.
 > Use a USB-C **data** cable. Charge-only cables don't work; the helper says so.
 
 **Cable or Wi-Fi.** Readings come over the USB cable by default, so keep the Sticky plugged into the Mac. Turn on
-**Read over Wi-Fi** on the phone page and the Sticky switches by itself: the cable whenever it's plugged into the Mac,
+**Wi-Fi Mode** on the phone page and the Sticky switches by itself: the cable whenever it's plugged into the Mac,
 Wi-Fi when it isn't (on the same network). macOS may ask whether `python3` may accept incoming connections: allow it.
 Office, school and guest networks that stop devices from reaching each other may not work over Wi-Fi; use the cable
 there.
@@ -246,8 +246,13 @@ there.
 Sticky, plug it into the Mac, run the install command again and tap **Pair**. No need to unpair first; **Cancel** keeps
 the old pairing. When a Sticky on the cable doesn't know this Mac, `~/.heysticky/helper.log` says so.
 
-**Remove it** with the same command ending in `| sh -s uninstall`. To keep the helper but forget the Sticky, unpair
-from the phone page.
+**More than one Mac.** The Sticky keeps up to 3. To add one, tap **Add a Mac** on the phone page (the Sticky opens
+AI Usage), plug it into that Mac, run the install command there and tap **Pair**. On the cable it reads from whichever
+paired Mac it's plugged into. Over Wi-Fi it reads from the Mac picked under **Mac for Wi-Fi Mode** on the phone page. Pairing a 4th Mac replaces the one
+paired longest ago, and the Sticky names it before you tap Pair. Each Mac's helper still serves one Sticky.
+
+**Remove it** with the same command ending in `| sh -s uninstall`. To keep the helper but forget the Sticky, tap that
+Mac's bin on the phone page.
 
 **How it stays private**
 

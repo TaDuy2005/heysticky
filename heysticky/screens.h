@@ -264,7 +264,14 @@ inline void usage_loop() {
     }
   }
   if (g_screen != SCR_USAGE) return;
-  if (g_usNet == USN_FORGOT) { us_forget(); show(SCR_USPAIR); return; }  // the Mac no longer knows this Sticky
+  if (g_usNet == USN_FORGOT) {  // that Mac no longer knows this Sticky: drop it, keep the others
+    us_drop(g_usLost);
+    g_usLost = -1;
+    if (!us_paired()) { show(SCR_USPAIR); return; }
+    g_usNow = true;
+    show(SCR_USAGE);
+    return;
+  }
   if (g_usDirty || millis() - drawn >= 60000) {
     g_usDirty = false;
     drawn = millis();
@@ -1133,6 +1140,10 @@ inline void screens_loop() {
   screens_input();
   sd_watch();
   if (g_pageDirty) { g_pageDirty = false; show(g_screen); }  // the font or Wi-Fi switch changed from the phone page
+  if (g_usOpenReq) {  // Add a Mac on the phone page; already on AI Usage (or its pairing screens): stay
+    g_usOpenReq = false;
+    if (!us_screen(g_screen)) open_usage();
+  }
   if (g_redraw) {
     g_redraw = false;
     const bool left = g_screen == SCR_BOOK && rd::image_page();  // the book page being left
