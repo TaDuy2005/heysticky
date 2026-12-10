@@ -1140,6 +1140,12 @@ inline void screens_loop() {
   screens_input();
   sd_watch();
   if (g_pageDirty) { g_pageDirty = false; show(g_screen); }  // the font or Wi-Fi switch changed from the phone page
+  static uint32_t plugAt = 0;
+  if ((g_screen == SCR_BBWARN || g_screen == SCR_USWARN) && millis() - plugAt >= 1000) {  // 09a / 10f: plugged in, open the app
+    plugAt = millis();
+    ui_battery_pct();
+    if (g_plugged) g_screen == SCR_BBWARN ? open_bambu() : open_usage();
+  }
   if (g_usOpenReq) {  // Add a Mac on the phone page; already on AI Usage (or its pairing screens): stay
     g_usOpenReq = false;
     if (!us_screen(g_screen)) open_usage();

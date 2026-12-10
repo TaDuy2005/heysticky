@@ -106,7 +106,7 @@ inline void ui_status_bar(int pct) {
   if (g_plugged) ui_icon(ICON_BOLT, lx, 5);
   const int wx = lx - 8 - 28;
   if (g_asleep) ui_icon(ICON_MOON, wx, 6);
-  else if (WiFi.status() == WL_CONNECTED) ui_icon(ICON_WIFI, wx, 6);
+  else ui_icon(WiFi.status() == WL_CONNECTED ? ICON_WIFI : ICON_WIFI_OFF, wx, 6);  // Figma StatusBar Mode=No Wi-Fi
   if (g_webOn) ui_icon(ICON_HOTSPOT, wx - 8 - 28, 6);  // Figma StatusBar Hotspot=true; left of Wi-Fi's slot even when Wi-Fi is down
 }
 
@@ -174,6 +174,26 @@ inline void ui_button(int x, int y, int w, int h, bool filled, const Icon *icon,
   const int iw = icon ? icon->w + gap : 0, gx = x + (w - iw - ui_width(F_X25, label)) / 2;
   if (icon) ui_icon(*icon, gx, y + (h - icon->h + 1) / 2, fg);
   ui_text(F_X25, label, gx + iw, y + (h - 33 + 1) / 2, 33, AL_LEFT, fg, bg);
+}
+
+// Figma "Popup": heading, optional bold line, body and optional button, centred in an outlined box (3 px inside
+// stroke, 20 px padding; 28 px under the last line when there is no button), the box centred between top and bottom.
+// Returns the button's y.
+inline int ui_popup(int top, int bottom, int x, int w, const String &head, const String &sub, const String &body,
+                    const String &btn) {
+  const int ix = x + 23, iw = w - 46;
+  const int sl = sub.length() ? ui_wrap(F_B25, sub, ix, 0, iw, 33, 2, AL_CENTER, false) : 0;
+  const int bl = ui_wrap(F_R25, body, ix, 0, iw, 33, 4, AL_CENTER, false);
+  const int h = 31 + 50 + (sl ? 33 * sl + 8 : 0) + 33 * bl + (btn.length() ? 24 + 72 + 23 : 31);
+  const int y = top + (bottom - top - h + 1) / 2;
+  ui_card(x, y, w, h, 16, 3);
+  ui_text(F_X32, head, x + w / 2, y + 31, 42, AL_CENTER);
+  int ty = y + 81;
+  if (sl) { ui_wrap(F_B25, sub, ix, ty, iw, 33, 2, AL_CENTER); ty += 33 * sl + 8; }
+  ui_wrap(F_R25, body, ix, ty, iw, 33, 4, AL_CENTER);
+  const int by = ty + 33 * bl + 24;
+  if (btn.length()) ui_button(ix, by, iw, 72, true, nullptr, btn);
+  return by;
 }
 
 // ---------- refresh ----------

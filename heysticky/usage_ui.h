@@ -309,7 +309,7 @@ inline void draw_uspair(bool confirm) {
 inline bool us_hit(const UsBtn &b, int x, int y) { return b.w && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
 
 inline void draw_uswarn() {  // 10f: opened on battery in Wi-Fi mode
-  g_bbBtnY = draw_bb_notice(TR("Plug in USB power", "Cắm nguồn USB"), "",
-                            TR("This screen stays on and uses the battery fast.", "Màn hình này luôn bật và tốn pin nhanh."),
-                            TR("Continue on battery", "Tiếp tục dùng pin"), TR("AI Usage", "Mức dùng AI"));
+  g_bbBtnY = draw_bb_popup(TR("Plug in USB power", "Cắm nguồn USB"), "",
+                           TR("This screen stays on and uses the battery fast.", "Màn hình này luôn bật và tốn pin nhanh."),
+                           TR("Continue on battery", "Tiếp tục dùng pin"), TR("AI Usage", "Mức dùng AI"));
 }

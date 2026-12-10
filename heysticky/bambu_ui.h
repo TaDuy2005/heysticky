@@ -147,11 +147,11 @@ inline void draw_bambu_live(const BambuState &s) {
   ui_text(F_R20, cfg_get("bb_name"), g.w / 2, g.foot, 26, AL_CENTER);
   if (offline) {  // 09c
     const bool wifi = WiFi.status() == WL_CONNECTED;
-    ui_text(F_X32, wifi ? TR("Printer offline", "Máy in ngoại tuyến") : TR("No Wi-Fi", "Không có Wi-Fi"), 40, 136, 42);
-    ui_wrap(F_R25, wifi ? String(TR("Bambu cloud can’t reach ", "Bambu cloud không kết nối được ")) + cfg_get("bb_name") +
-                              TR(". Check that it’s on and connected to Wi-Fi.", ". Kiểm tra máy in đã bật và có Wi-Fi.")
-                        : String(TR("The Sticky needs Wi-Fi to reach Bambu cloud.", "Sticky cần Wi-Fi để kết nối Bambu cloud.")),
-            40, 188, g.w - 80, 33, 4);
+    ui_popup(112, g.foot, 40, g.w - 80, wifi ? TR("Printer offline", "Máy in ngoại tuyến") : TR("No Wi-Fi", "Không có Wi-Fi"), "",
+             wifi ? String(TR("Bambu cloud can’t reach ", "Bambu cloud không kết nối được ")) + cfg_get("bb_name") +
+                        TR(". Check that it’s on and connected to Wi-Fi.", ". Kiểm tra máy in đã bật và có Wi-Fi.")
+                  : String(TR("The Sticky needs Wi-Fi to reach Bambu cloud.", "Sticky cần Wi-Fi để kết nối Bambu cloud.")),
+             "");
     return;
   }
   if (bambu_printing(s)) {  // 09
@@ -183,27 +183,21 @@ inline void draw_bambu_live(const BambuState &s) {
   if (s.ams) bb_ams(s, g, land ? g.aY : 460);
 }
 
-// 09a / 09d / 10f: the notice layout of 04d1 (portrait). Returns the button's y.
-inline int draw_bb_notice(const String &head, const String &sub, const String &body, const String &btn, const char *title = "Bambu Lab") {
+// 09a / 09d / 10f (portrait): the pop-up between the top bar (y 112) and the bottom margin (y 784). Returns the button's y.
+inline int draw_bb_popup(const String &head, const String &sub, const String &body, const String &btn,
+                         const char *title = "Bambu Lab") {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   bb_topbar(W, title);
-  ui_text(F_X32, head, 40, 144, 42);
-  const int y = sub.length() ? 235 : 194;  // no subtitle (10f): the body moves up
-  if (sub.length()) ui_text(F_B25, sub, 40, 194, 33);
-  const int lines = ui_wrap(F_R25, body, 40, y, 400, 33, 6);  // 09a runs to 5 lines on the device
-  const int by = y + lines * 33 + 32;
-  ui_button(40, by, 400, 72, true, nullptr, btn);
-  return by;
+  return ui_popup(112, 784, 40, 400, head, sub, body, btn);
 }
 
 inline int g_bbBtnY = 0;  // the notice's button, for its tap
 
 inline void draw_bbwarn() {  // 09a: opened on battery
-  g_bbBtnY = draw_bb_notice(TR("Plug in USB power", "Cắm nguồn USB"), TR("It stays awake here", "Màn hình này không ngủ"),
-                            TR("Bambu Lab updates every minute, so the Sticky does not sleep on this screen and the battery runs down fast.",
-                               "Bambu Lab cập nhật mỗi phút nên Sticky không ngủ ở màn hình này và pin sẽ hết nhanh."),
-                            TR("Continue on battery", "Tiếp tục dùng pin"));
+  g_bbBtnY = draw_bb_popup(TR("Plug in USB power", "Cắm nguồn USB"), "",
+                           TR("This screen stays on and uses the battery fast.", "Màn hình này luôn bật và tốn pin nhanh."),
+                           TR("Continue on battery", "Tiếp tục dùng pin"));
 }
 
 inline bool bb_notice_needed() { return !bb_ready() || g_bbAuthFail; }
@@ -211,7 +205,7 @@ inline bool bb_notice_needed() { return !bb_ready() || g_bbAuthFail; }
 inline void draw_bambu() {
   if (bb_notice_needed()) {  // 09d, always upright: it has a button
     if (display.getRotation() != 1) display.setRotation(1);
-    g_bbBtnY = draw_bb_notice(!bb_signed() || g_bbAuthFail ? TR("Not signed in", "Chưa đăng nhập") : TR("No printer chosen", "Chưa chọn máy in"),
+    g_bbBtnY = draw_bb_popup(!bb_signed() || g_bbAuthFail ? TR("Not signed in", "Chưa đăng nhập") : TR("No printer chosen", "Chưa chọn máy in"),
                               TR("Sign in on the phone page", "Đăng nhập trên điện thoại"),
                               TR("Settings › Web setup, then Integrations › Bambu Lab on your phone.",
                                  "Cài đặt › Cài đặt qua web, rồi Tích hợp › Bambu Lab trên điện thoại."),
