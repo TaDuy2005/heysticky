@@ -461,7 +461,15 @@ inline void api_usage_wifi() {  // 06x1 "Wi-Fi Mode" (on) and the Mac it reads f
   api_reply(200, "OK");
 }
 
+inline volatile bool g_usOpenReq = false;  // Add a Mac on 06x1: the main loop opens AI Usage, ready for a pairing offer
+
+inline void api_usage_open() {
+  g_usOpenReq = true;
+  api_reply(200, "OK");
+}
+
 inline void usage_routes() {
+  g_web.on("/api/usage/open", HTTP_POST, api_usage_open);
   g_web.on("/api/usage/wifi", HTTP_POST, api_usage_wifi);
   g_web.on("/api/usage", HTTP_GET, api_usage);
   g_web.on("/api/usage/unpair", HTTP_POST, api_usage_unpair);

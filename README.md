@@ -246,9 +246,9 @@ there.
 Sticky, plug it into the Mac, run the install command again and tap **Pair**. No need to unpair first; **Cancel** keeps
 the old pairing. When a Sticky on the cable doesn't know this Mac, `~/.heysticky/helper.log` says so.
 
-**More than one Mac.** The Sticky keeps up to 3. To add one, open AI Usage, plug the Sticky into that Mac, run the
-install command there and tap **Pair**. On the cable it reads from whichever paired Mac it's plugged into. Over Wi-Fi
-it reads from the Mac picked under **Mac for Wi-Fi Mode** on the phone page. Pairing a 4th Mac replaces the one
+**More than one Mac.** The Sticky keeps up to 3. To add one, tap **Add a Mac** on the phone page (the Sticky opens
+AI Usage), plug it into that Mac, run the install command there and tap **Pair**. On the cable it reads from whichever
+paired Mac it's plugged into. Over Wi-Fi it reads from the Mac picked under **Mac for Wi-Fi Mode** on the phone page. Pairing a 4th Mac replaces the one
 paired longest ago, and the Sticky names it before you tap Pair. Each Mac's helper still serves one Sticky.
 
 **Remove it** with the same command ending in `| sh -s uninstall`. To keep the helper but forget the Sticky, tap that

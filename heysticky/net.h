@@ -263,6 +263,7 @@ select{width:100%;height:47px;font:inherit;padding:0 40px 0 14px;border:2px soli
 .nv h2{font-size:22px;margin:0 0 4px}.nv .cd{font-size:13px;text-align:right;margin:0 0 12px}.nv .bd{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.5;margin:0 0 8px}
 .r.off .ico,.r.off .n,.r.off .ch{opacity:.35}.btn+.btn{margin-top:14px}
 .emp{text-align:center;padding:40px 0}.emp b{display:block;font-size:18px;margin-bottom:8px}.emp p{font-size:14px;margin:0}.cr{font-size:13px;margin:12px 0 0}
+.rail{margin-top:16px}.rs{display:flex;gap:10px;margin-bottom:18px}.rs>b{flex:none;width:26px;font-size:28px;line-height:1}.rs>div{flex:1;min-width:0;border-left:2px solid #000;padding:6px 0 4px 14px}.rs p{margin:0;font-size:14px;font-weight:700}.rs .cmd{margin:10px 0;font-size:13px;font-weight:400}.rs .btn.k{margin-top:0}.uh{display:block;font-size:16px;font-weight:700;margin-top:18px}.r.up2{gap:12px;padding:0 14px 14px;border-top:0}.up2 span{flex:none;font-size:14px}.up2 select{flex:1}
 </style></head><body><main>
 <header><div><h1 id="ttl">HeySticky setup</h1><p id="sub">Connected to your Sticky · 192.168.4.1</p></div><button class="back" id="back" hidden aria-label="Back">‹</button></header>
 <div class="c" id="v-setup"><div class="warn" id="warn" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg><div><b id="warn-t"></b><p id="warn-p"></p></div></div><div class="g">
@@ -538,47 +539,45 @@ async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad
   slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:BB.name}),ed,del))}
  if(!BB.signed)signin();else if(!BB.sn)printers();else saved()}
 // ---------- AI Usage (06x set up, 06x1 paired): HeySticky Helper on the Mac pairs over the USB cable ----------
-// 06x / 06x1 "Wi-Fi Mode" (off by default): off = the USB cable only, on = the cable when plugged in, else Wi-Fi.
+// 06x-06x3 AI Usage. Wi-Fi Mode (off by default): off = the USB cable only, on = the cable when plugged in, else Wi-Fi.
 const HELPER='curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh';
 async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  try{U=await(await api('/api/usage')).json()}catch(e){return alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'))}
- const desc=E('p',{className:'sd'}),slot=E('div');
- const wsw=E('input',{type:'checkbox',className:'sw',id:'u-wifi',checked:!!U.wifi});  // 06x and 06x1, saved as it flips
- let onWifi=()=>{};  // paired with several Macs: shows the Mac picker while Wi-Fi is on
+ const macs=U.macs||[],slot=E('div');
+ v.append(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('MAC HELPER','HELPER CHO MAC')}),slot));
+ // 06x2 Wi-Fi Mode: the switch, its (i) tip and, with several Macs while on (06x3), the Mac it reads from
+ const wsw=E('input',{type:'checkbox',className:'sw',id:'u-wifi',checked:!!U.wifi});
+ const tip=lab('u-wifi',L('Wi-Fi Mode','Chế độ Wi-Fi'),L('The Sticky automatically switches between the cable and Wi-Fi by itself, and uses the cable whenever it\'s plugged into the Mac. Wi-Fi may not work on office, school or guest networks. Use the cable there.',
+  'Bật: Sticky tự chuyển giữa cáp và Wi-Fi, và dùng cáp mỗi khi cắm vào Mac. Tắt: chỉ dùng cáp. Wi-Fi có thể không dùng được trên mạng văn phòng, trường học hoặc mạng khách. Hãy dùng cáp ở đó.'));
+ tip.style.cssText='flex:1;margin:0';tip.firstChild.style.cssText='flex:none;margin:0;font-size:16px;font-weight:700';
+ const pick=E('select',{id:'u-mac'},...macs.map(m=>E('option',{value:m.i,textContent:m.name})));pick.value=U.sel;
+ pick.onchange=async()=>{try{if(!(await api('/api/usage/wifi',{mac:pick.value})).ok)throw 0}catch(e){pick.value=U.sel;alertBox(L('Couldn\'t save','Không lưu được'),'')}U.sel=+pick.value};
+ const pickRow=E('div',{className:'r up2'},E('span',{textContent:L('Read from','Đọc từ')}),pick);
+ const onWifi=()=>{pickRow.hidden=!(wsw.checked&&macs.length>1)};onWifi();
  wsw.onchange=async()=>{try{if(!(await api('/api/usage/wifi',{on:wsw.checked?1:0})).ok)throw 0}catch(e){wsw.checked=!wsw.checked;alertBox(L('Couldn\'t save','Không lưu được'),'')}onWifi()};
- const tip=lab('u-wifi',L('Wi-Fi Mode','Chế độ Wi-Fi'),L('The Sticky automatically switches between the cable and Wi-Fi by itself, and uses the cable whenever it\'s plugged into the Mac.','Bật: Sticky tự chuyển giữa cáp và Wi-Fi, và dùng cáp mỗi khi cắm vào Mac. Tắt: chỉ dùng cáp.'));
- tip.style.cssText='flex:1;margin:0';tip.firstChild.style.cssText='flex:none;margin:0;font-size:16px;font-weight:700';  // 06x2: the (i) opens the tip
- const link=[E('div',{className:'g',style:'margin:14px 0 10px;overflow:visible'},E('div',{className:'r',style:'border-radius:6px'},tip,wsw)),  // the tip hangs out of the box
-  E('p',{className:'sd',style:'font-weight:600',textContent:L('⚠  Wi-Fi may not work on office, school or guest networks that stop devices from reaching each other. Use the cable there.','⚠  Wi-Fi có thể không dùng được trên mạng văn phòng, trường học hoặc mạng khách vì các mạng này chặn thiết bị kết nối với nhau. Hãy dùng cáp ở đó.')})];
- v.append(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('MAC HELPER','HELPER CHO MAC')}),desc,slot));
- if(!U.paired){desc.textContent=L('See your Claude, Codex and Gemini plan limits on the Sticky. HeySticky Helper runs on your Mac, reads them and shares them with this Sticky only.','Xem giới hạn gói Claude, Codex và Gemini trên Sticky. HeySticky Helper chạy trên Mac, đọc các giới hạn và chỉ chia sẻ với Sticky này.');
-  const copy=E('button',{type:'button',className:'k',style:'margin-top:0',textContent:L('Copy command','Sao chép lệnh')});
+ const wifi=E('div',{className:'g',style:'margin-top:18px;overflow:visible'},E('div',{className:'r',style:'border-radius:6px'},tip,wsw),pickRow);  // the tip hangs out of the box
+ const bye=E('p',{className:'sd',textContent:L('Uninstall: … | sh -s uninstall','Gỡ cài đặt: … | sh -s uninstall')});
+ // The three steps on a rail (06x); the first changes when adding a Mac from 06x1
+ const steps=first=>{const copy=E('button',{type:'button',className:'btn k',textContent:L('Copy command','Sao chép lệnh')});
   copy.onclick=()=>{const t=E('textarea',{value:HELPER});document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}t.remove();  // http page: no navigator.clipboard
    copy.textContent=ok?L('Copied','Đã sao chép'):L('Select and copy it','Hãy chọn và sao chép');setTimeout(()=>copy.textContent=L('Copy command','Sao chép lệnh'),2000)};
-  slot.replaceChildren(E('div',{className:'pf'},
-   E('p',{className:'st',textContent:L('1. Plug the Sticky into your Mac with a USB-C data cable.','1. Cắm Sticky vào Mac bằng cáp USB-C có truyền dữ liệu.')}),
-   E('p',{className:'st',textContent:L('2. In Terminal on your Mac, paste:','2. Trong Terminal trên Mac, dán:')}),
-   E('p',{className:'cmd',textContent:HELPER}),copy,
-   E('p',{className:'st',style:'margin:12px 0 0',textContent:L('3. Tap Pair on the Sticky. It then shows your limits.','3. Nhấn Ghép nối trên Sticky. Sticky sẽ hiện giới hạn của bạn.')})),...link,
-   E('p',{className:'sd',textContent:L('Pairing runs over the cable, so nobody on this Wi-Fi can join in.','Việc ghép nối chạy qua cáp, nên không ai trên Wi-Fi này có thể chen vào.')}),
-   E('p',{className:'sd',textContent:L('To remove the helper, run the command with uninstall at the end: … | sh -s uninstall','Để gỡ helper, chạy lệnh với uninstall ở cuối: … | sh -s uninstall')}));return}
- const macs=U.macs||[];
- desc.textContent=macs.length>1?L('Paired with '+macs.length+' Macs. On the cable the Sticky reads from the Mac it\'s plugged into. A bin unpairs that Mac.','Đã ghép nối với '+macs.length+' Mac. Khi cắm cáp, Sticky đọc từ Mac đang cắm. Nút thùng rác hủy ghép nối Mac đó.')
-  :L('Paired with this Mac. The bin unpairs it; the helper stays on the Mac until you run uninstall.','Đã ghép nối với Mac này. Nút thùng rác hủy ghép nối; helper vẫn ở trên Mac đến khi bạn chạy uninstall.');
- const macRow=m=>{const del=E('button',{className:'ib',ariaLabel:L('Unpair','Hủy ghép nối')+' '+m.name},H(svg(20,'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')));
-  del.onclick=()=>alertBox(L('Unpair '+m.name+'?','Hủy ghép nối '+m.name+'?'),L('The Sticky and the helper on that Mac forget each other. Pair again over the cable to read from it.','Sticky và helper trên Mac đó sẽ quên nhau. Ghép nối lại qua cáp để đọc từ Mac đó.'),L('Unpair','Hủy ghép nối'),async()=>{try{await api('/api/usage/unpair',{i:m.i})}catch(e){}usgView()});
-  return E('div',{className:'ps'},E('b',{textContent:m.name}),del)};
- const pick=E('select',{id:'u-mac'},...macs.map(m=>E('option',{value:m.i,textContent:m.name})));pick.value=U.sel;  // 06x1: the Mac read over Wi-Fi
- pick.onchange=async()=>{try{if(!(await api('/api/usage/wifi',{mac:pick.value})).ok)throw 0}catch(e){pick.value=U.sel;alertBox(L('Couldn\'t save','Không lưu được'),'')}U.sel=+pick.value};
- const pickBox=E('div',{style:'margin:0 0 14px'},lab('u-mac',L('Mac for Wi-Fi Mode','Mac cho Chế độ Wi-Fi'),L('Off the cable, the Sticky reads from this Mac. On a cable it reads from the Mac it\'s plugged into.','Khi không cắm cáp, Sticky đọc từ Mac này. Khi cắm cáp, Sticky đọc từ Mac đang cắm.')),pick);
- onWifi=()=>{pickBox.hidden=!(wsw.checked&&macs.length>1)};onWifi();
- const ago=s=>!U.at?'':(m=>m<1?L('just now','vừa xong'):m<60?m+L(' min ago',' phút trước'):Math.floor(m/60)+L(' h ago',' giờ trước'))(Math.floor((Date.now()/1000-U.at)/60));
- const word=s=>s==='ok'?L('Reading, ','Đang đọc, ')+ago():s==='signin'?L('Sign in on the Mac','Đăng nhập trên Mac'):s==='missing'?L('Not installed','Chưa cài'):s==='error'?L('Couldn\'t read','Không đọc được'):U.reached?'':L('Open AI Usage on the Sticky','Mở Mức dùng AI trên Sticky');
+  const st=(n,t,...x)=>E('div',{className:'rs'},E('b',{textContent:n}),E('div',{},E('p',{textContent:t}),...x));
+  return E('div',{className:'rail'},st(1,first),st(2,L('Paste in Terminal on the Mac:','Dán vào Terminal trên Mac:'),E('p',{className:'cmd',textContent:HELPER}),copy),st(3,L('Tap Pair on the Sticky.','Nhấn Ghép nối trên Sticky.')))};
+ if(!U.paired){slot.replaceChildren(E('p',{className:'sd',textContent:L('Your AI plan limits on the Sticky, read from your Mac.','Giới hạn gói AI của bạn trên Sticky, đọc từ Mac.')}),
+  steps(L('Open AI Usage on the Sticky and plug it into your Mac.','Mở Mức dùng AI trên Sticky và cắm vào Mac.')),wifi,bye);return}
+ // 06x1: limits, the paired Macs, Add a Mac, Wi-Fi Mode
+ const ago=()=>!U.at?'':(m=>m<1?L('just now','vừa xong'):m<60?m+L(' min ago',' phút trước'):Math.floor(m/60)+L(' h ago',' giờ trước'))(Math.floor((Date.now()/1000-U.at)/60));
+ const word=s=>s==='ok'?L('Updated ','Cập nhật ')+ago():s==='signin'?L('Sign in on the Mac','Đăng nhập trên Mac'):s==='missing'?L('Not installed','Chưa cài'):s==='error'?L('Couldn\'t read','Không đọc được'):U.reached?'':L('Open AI Usage on the Sticky','Mở Mức dùng AI trên Sticky');
  const row=(k,s)=>E('div',{className:'r'},E('b',{className:'n',textContent:k}),E('small',{textContent:word(s)}));
- slot.replaceChildren(...macs.map(macRow),
-  E('p',{className:'sd',textContent:L('To add another Mac (up to 3), open AI Usage on the Sticky, plug it into that Mac and run the install command there.','Để thêm Mac khác (tối đa 3), mở Mức dùng AI trên Sticky, cắm vào Mac đó và chạy lệnh cài đặt trên Mac đó.')}),
-  ...link,pickBox,
-  E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex),row('Gemini',U.gemini)))}
+ const macRow=m=>{const del=E('button',{className:'ib',ariaLabel:L('Unpair','Hủy ghép nối')+' '+m.name},H(svg(20,'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')));
+  del.onclick=()=>alertBox(L('Unpair '+m.name+'?','Hủy ghép nối '+m.name+'?'),L('The Sticky and the helper on that Mac forget each other.','Sticky và helper trên Mac đó sẽ quên nhau.'),L('Unpair','Hủy ghép nối'),async()=>{try{await api('/api/usage/unpair',{i:m.i})}catch(e){}usgView()});
+  return E('div',{className:'ps'},E('b',{textContent:m.name}),del)};
+ const add=E('button',{type:'button',className:'btn',style:'margin-top:14px',textContent:L('Add a Mac','Thêm Mac')}),addBox=E('div',{},add);
+ if(macs.length>=3)addBox.append(E('p',{className:'sd',textContent:L('3 of 3 Macs. Pairing another replaces the one paired longest ago.','Đã đủ 3 Mac. Ghép nối thêm sẽ thay Mac ghép nối lâu nhất.')}));
+ add.onclick=()=>{api('/api/usage/open',{x:1}).catch(()=>{});  // the Sticky opens AI Usage, ready for the offer
+  addBox.replaceChildren(steps(L('Plug the Sticky into the new Mac.','Cắm Sticky vào Mac mới.')))};
+ slot.replaceChildren(E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex),row('Gemini',U.gemini)),
+  E('b',{className:'uh',textContent:L('Macs','Máy Mac')}),...macs.map(macRow),addBox,wifi,bye)}
 let A={};
 async function aiLoad(){try{A=await(await api('/api/ai')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
 const SVC={stt:()=>L('Speech-to-text','Giọng nói thành chữ'),nai:()=>L('AI for notes & to-dos','AI cho ghi chú & việc cần làm')};
