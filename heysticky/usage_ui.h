@@ -37,12 +37,7 @@ inline int us_steps(int x, int y, int w, bool land, bool wifi) {
   const String s[3] = {TR("Plug into your Mac.", "Cắm vào Mac."),
                        TR("Run the command from AI Usage in Web setup.", "Chạy lệnh từ Mức dùng AI trong Cài đặt qua web."),
                        wifi ? TR("Tap Pair here, then unplug.", "Nhấn Ghép nối ở đây, rồi rút cáp.") : TR("Tap Pair here.", "Nhấn Ghép nối ở đây.")};
-  for (int i = 0; i < 3; i++) {
-    ui_text(F_X32, String(i + 1), x, y, 42);
-    const int rail = x + 30, h = ui_wrap(f, s[i], rail + 14, y + 4, w - 44, lh, 4) * lh + 8;
-    display.fillRect(rail, y, 2, h, INK);
-    y += max(42, h) + 12;
-  }
+  for (int i = 0; i < 3; i++) y = ui_step(i + 1, s[i], x, y, w, f, lh);
   return y;
 }
 

@@ -17,6 +17,7 @@ enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, S
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD,
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
                        SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
+                       SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW };  // Settings last
@@ -306,6 +307,11 @@ inline void bambu_loop() {
   }
 }
 
+// ---------- 00a-00c Get started ----------
+inline bool gs_screen(Screen s) { return s >= SCR_GSWELCOME && s <= SCR_GSDONE; }
+inline bool gs_first() { return !g_wifi.count && cfg_get("name").isEmpty(); }  // a new Sticky: boot opens 00a
+inline uint32_t g_gsOffAt = 0;  // 06y2 Done at: the hotspot goes off a second later, once the reply is out
+
 // ---------- navigation ----------
 inline Screen g_discardBack = SCR_TASK;  // 02j Cancel returns here
 inline uint32_t g_lastInput = 0;  // millis() of the last touch or button: Auto-sleep counts from here
@@ -321,6 +327,10 @@ inline void draw_screen() {
     case SCR_USCONFIRM: draw_uspair(true); break;
     case SCR_USWARN: draw_uswarn(); break;
     case SCR_WEBSETUP: draw_websetup(); break;
+    case SCR_GSWELCOME: draw_gs_welcome(); break;
+    case SCR_GSLANG: draw_gs_lang(); break;
+    case SCR_GSSCAN: draw_gs_scan(); break;
+    case SCR_GSDONE: draw_gs_done(); break;
     case SCR_TODO: draw_todo(); break;
     case SCR_TASK: draw_task_editor(); break;
     case SCR_DATE: draw_date(); break;
@@ -993,6 +1003,22 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
   }
   switch (g_screen) {
     case SCR_WEBSETUP: websetup_tap(x0, y0); return;
+    case SCR_GSWELCOME: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); show(SCR_GSLANG); } return;
+    case SCR_GSLANG: {
+      const int r = srow_at(y0, SROW_H, 2);
+      if (r >= 0 && (r == 1) != g_vi) {  // the whole screen changes language: full refresh
+        hw_beep();
+        g_vi = r == 1;
+        cfg_set("lang", g_vi ? "vi" : "en");
+        show(SCR_GSLANG);
+      } else if (in(x0, y0, 40, 712, 400, 72)) {
+        hw_beep();
+        if (!g_webOn) net_web(true);  // on since boot, unless 5 min passed with no phone (about 3 s to start)
+        show(SCR_GSSCAN);
+      }
+      return;
+    }
+    case SCR_GSDONE: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); net_web(false); show(SCR_HOME); } return;  // setup is over
     case SCR_SETTINGS: settings_tap(x0, y0); return;
     case SCR_CONFIG: if (srow_at(y0, SROW_H, 4) == 3) { hw_beep(); show(SCR_TEMP); } return;  // City: set on the phone setup page
     case SCR_TEMP: temp_tap(y0); return;
@@ -1141,6 +1167,17 @@ inline void screens_loop() {
   screens_input();
   sd_watch();
   if (g_pageDirty) { g_pageDirty = false; show(g_screen); }  // the font or Wi-Fi switch changed from the phone page
+  g_gsOn = g_screen == SCR_GSSCAN;  // the phone page walks through Wi-Fi, then name and city (06y, 06y1)
+  if (g_gsSaved) {  // Finish on 06y1, Wi-Fi joined
+    g_gsSaved = false;
+    if (g_screen == SCR_GSSCAN) show(SCR_GSDONE);
+  }
+  if (g_gsBye) { g_gsBye = false; g_gsOffAt = millis() | 1; }
+  if (g_gsOffAt && millis() - g_gsOffAt >= 1000) {
+    g_gsOffAt = 0;
+    net_web(false);
+    if (g_screen == SCR_GSDONE) g_redraw = true;  // hotspot icon gone from the status bar
+  }
   static uint32_t plugAt = 0;
   if ((g_screen == SCR_BBWARN || g_screen == SCR_USWARN) && millis() - plugAt >= 1000) {  // 09a / 10f: plugged in, open the app
     plugAt = millis();

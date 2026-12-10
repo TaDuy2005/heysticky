@@ -280,6 +280,7 @@ select{width:100%;height:47px;font:inherit;padding:0 40px 0 14px;border:2px soli
 <label for="city" id="lcity">City (for weather)</label><div class="city"><input id="city" maxlength="64" autocomplete="off"><div class="sug" id="sug" hidden></div></div>
 <button class="btn k" id="save">✓&nbsp; Save to Sticky</button></form>
 <div class="c" id="v-wifi" hidden></div>
+<div class="c" id="v-gsdone" hidden></div>
 <div class="c" id="v-det" hidden></div>
 <div class="c" id="v-fonts" hidden></div>
 <div class="c" id="v-addfont" hidden></div>
@@ -310,7 +311,7 @@ const check=()=>H(svg(18,'<path d="M4.5 12.5l5 5L19.5 7"/>'));
 const ENC=['None','WEP','WPA','WPA2','WPA/WPA2','WPA2 Enterprise','WPA3','WPA2/WPA3'];
 const lvl=r=>r>=-60?3:r>=-75?2:1;
 const L=(e,v)=>S.lang==='vi'?v:e;  // English / Tiếng Việt, like TR() on the Sticky
-let S={saved:[],scan:[]},view='setup',det='',pending=false,lat='',lon='',C={todo:-1,notes:-1},dirty=()=>false;
+let GS=false,S={saved:[],scan:[]},view='setup',det='',pending=false,lat='',lon='',C={todo:-1,notes:-1},dirty=()=>false;
 const api=(p,b)=>fetch(p,b?{method:'POST',body:new URLSearchParams(b)}:{});
 const seen=s=>S.scan.find(n=>n.ssid===s);
 
@@ -318,11 +319,20 @@ async function load(){try{S=await(await api('/api/status')).json()}catch(e){retu
  if(pending&&S.join&&S.join.state!=='busy'){pending=false;
   if(S.join.state==='badpass')alertBox(L('Incorrect password for “','Sai mật khẩu cho “')+S.join.ssid+'”');
   else if(S.join.state==='fail')alertBox(L('Couldn\'t join “','Không kết nối được “')+S.join.ssid+'”')}
+ if(S.gs&&!GS){GS=true;go(S.cur?'profile':'wifi');return}  // Sticky on 00b: 06y Wi-Fi, then 06y1 name and city
+ if(GS&&view==='wifi'&&S.cur&&!pending){go('profile');return}
  render()}
 
 function go(v,d){view=v;det=d||'';dirty=()=>false;
  if(v==='setup')counts();if(v==='todo')todoView();if(v==='task')taskView();if(v==='notes')notesView();if(v==='reader')readerView();if(v==='books')booksView();if(v==='rfonts')rfontsView();if(v==='note')noteView();if(v==='noteed')noteEdView();if(v==='bug')bugView();
- if(v==='profile'){$('name').value=S.name||'';$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=L('✓  Save to Sticky','✓  Lưu vào Sticky')}
+ if(v==='profile'){$('name').value=S.name||'';$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=GS?L('✓  Finish','✓  Hoàn tất'):L('✓  Save to Sticky','✓  Lưu vào Sticky')}
+ if(v==='gsdone'){const b=E('button',{className:'btn k',textContent:L('Done','Xong')});
+  b.onclick=async()=>{b.disabled=true;try{await api('/api/gs_done',{})}catch(e){}};  // the hotspot goes off: the phone returns to its own Wi-Fi
+  const n=$('name').value.trim(),y=$('city').value.trim(),P=(s,z,h)=>E('p',{style:'font-size:'+z+'px;line-height:'+h+'px;margin:0 0 16px',textContent:s});  // 06y2, like the Sticky's 00c
+  const hi=(n?L('Hi '+n+'! ','Chào '+n+'! '):'')+(y?L('Weather for '+y+' is on Home.','Thời tiết '+y+' ở Trang chủ.'):L('Your Sticky is ready.','Sticky đã sẵn sàng.'));
+  // the message in the middle of the screen, Done at the bottom (header 90 px + the view's 20 px padding twice)
+  $('v-gsdone').replaceChildren(E('div',{style:'min-height:calc(100vh - 130px);min-height:calc(100dvh - 130px);display:flex;flex-direction:column'},E('div',{style:'flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding-bottom:14px'},H('<svg viewBox="0 0 96 96" width="96" height="96" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="48" cy="48" r="46" stroke-width="4"/><path d="M25 50l16 16 30-35" stroke-width="6"/></svg>'),
+   E('h2',{style:'font-size:28px;line-height:36px;font-weight:800;margin:16px 0;text-transform:none;letter-spacing:0',textContent:L('You\'re all set','Xong rồi!')}),P(hi,18,26),P(L('To change anything later, open Settings › Web setup on the Sticky.','Muốn đổi gì sau này, mở Cài đặt › Cài đặt qua web trên Sticky.'),13,18)),b))}
  if(v==='fonts')fontsView();if(v==='addfont')addView();if(v==='integ')integView();if(v==='ai')aiView();if(v==='stt'||v==='nai')svcView(v);if(v==='bbl')bblView();if(v==='usg')usgView();
  render();scrollTo(0,0)}
 // Each page opened gets a history entry, so the phone's swipe back (and ‹, and "done" returns) all go up one page.
@@ -346,13 +356,15 @@ function row(n,o){const joining=S.join&&S.join.state==='busy'&&S.join.ssid===n.s
 
 function render(){
  const cur=S.cur?S.cur.ssid:'';
- for(const v of['setup','profile','wifi','det','fonts','addfont','integ','ai','stt','nai','bbl','usg','todo','task','notes','note','noteed','reader','books','rfonts','bug'])$('v-'+v).hidden=v!==view;
- $('back').hidden=view==='setup';$('sub').hidden=view!=='setup';
+ for(const v of['setup','profile','wifi','gsdone','det','fonts','addfont','integ','ai','stt','nai','bbl','usg','todo','task','notes','note','noteed','reader','books','rfonts','bug'])$('v-'+v).hidden=v!==view;
+ $('back').hidden=view==='setup'||GS;$('sub').hidden=view!=='setup'&&!GS;
  $('ttl').textContent={setup:L('HeySticky setup','Cài đặt HeySticky'),profile:L('Profile','Hồ sơ'),wifi:'Wi-Fi',det,fonts:L('Font book','Sổ tay phông chữ'),addfont:L('Add font','Thêm phông'),integ:L('Integrations','Tích hợp'),ai:'AI',bbl:'Bambu Lab',usg:L('AI Usage','Mức dùng AI'),stt:SVC.stt(),nai:SVC.nai(),
   todo:L('To-do','Việc cần làm'),task:det==='new'?L('New task','Việc mới'):L('Edit task','Sửa việc'),notes:L('Notes','Ghi chú'),note:L('Note','Ghi chú'),noteed:det==='new'?L('New note','Ghi chú mới'):L('Edit note','Sửa ghi chú'),reader:L('Reader','Đọc sách'),books:L('Books','Sách'),rfonts:L('Fonts','Phông chữ'),
   bug:L('Report a bug','Báo lỗi')}[view];
  const t=$('ttl');let z=26;t.style.fontSize='';while(t.scrollWidth>t.clientWidth&&z>16)t.style.fontSize=--z+'px';  // long titles shrink to fit
  $('sub').textContent=L('Connected to your Sticky · ','Đã kết nối với Sticky · ')+location.hostname;
+ if(GS){$('ttl').textContent={wifi:L('Choose your Wi-Fi','Chọn Wi-Fi'),profile:L('Name and city','Tên và thành phố'),gsdone:L('HeySticky setup','Cài đặt HeySticky')}[view]||$('ttl').textContent;
+  $('sub').textContent={wifi:L('Step 1 of 2 · then your name and city','Bước 1/2 · sau đó là tên và thành phố'),profile:L('Step 2 of 2 · Wi-Fi connected','Bước 2/2 · Wi-Fi đã kết nối'),gsdone:L('Your Sticky is ready','Sticky đã sẵn sàng')}[view]||''}
  $('warn').hidden=!S.home;$('warn-t').textContent=L('Open on your home Wi-Fi','Đang mở trên Wi-Fi nhà');
  $('warn-p').textContent=L('Anyone on this Wi-Fi can open this page, and it isn’t encrypted. Use it only on a Wi-Fi you trust.','Ai dùng chung Wi-Fi này đều mở được trang này, và trang không được mã hoá. Chỉ dùng trên Wi-Fi bạn tin cậy.');
  const cnt=n=>n>=0?' ('+n+')':'';$('lt').textContent=L('To-do','Việc cần làm')+cnt(C.todo);$('ln').textContent=L('Notes','Ghi chú')+cnt(C.notes);$('lb').textContent=L('Reader','Đọc sách');
@@ -361,7 +373,9 @@ function render(){
  $('foot').textContent=L('Keys are stored only on this Sticky. They are never part of the firmware file you flash or share.','Khoá chỉ được lưu trên Sticky này, không bao giờ nằm trong file firmware bạn nạp hay chia sẻ.');
  $('lname').textContent=L('Your name','Tên của bạn');$('lcity').textContent=L('City (for weather)','Thành phố (cho thời tiết)');
  $('pv').textContent=S.name||'';$('wv').textContent=S.wifi_on===false?L('Off','Tắt'):cur||L('Not connected','Chưa kết nối');
- if(view==='wifi'){const w=$('v-wifi');w.replaceChildren();
+ if(view==='wifi'&&GS){const o=E('div',{className:'r'},E('span',{className:'ck'}),E('span',{className:'n',textContent:L('Other…','Khác…')}));o.onclick=()=>sheet('');
+  $('v-wifi').replaceChildren(E('h2',{textContent:L('NETWORKS','MẠNG')}),E('div',{className:'g'},...S.scan.map(n=>row(n,{tap:()=>n.enc?sheet(n.ssid):join(n.ssid,'')})),o))}
+ else if(view==='wifi'){const w=$('v-wifi');w.replaceChildren();
   const net=s=>Object.assign({ssid:s},seen(s)||{});
   const on=S.wifi_on!==false,sw=E('input',{type:'checkbox',className:'sw',id:'w-on',checked:on});  // 06b switch, saved as it flips
   sw.onchange=async()=>{S.wifi_on=sw.checked;render();try{if(!(await api('/api/wifi_on',{on:sw.checked?1:0})).ok)throw 0}catch(e){alertBox(L('Couldn\'t save','Không lưu được'),'')}load()};
@@ -420,6 +434,7 @@ c.oninput=()=>{lat=lon='';clearTimeout(t);const q=c.value.trim();
 document.addEventListener('click',e=>{if(!l.contains(e.target)&&e.target!==c)l.hidden=true});
 $('v-profile').onsubmit=async e=>{e.preventDefault();const b=$('save');
  try{const r=await api('/api/save',{name:$('name').value,city:c.value,lat,lon});if(!r.ok)throw 0;
+  if(GS){go('gsdone');return}
   b.textContent=L('✓  Saved','✓  Đã lưu');await load();setTimeout(()=>history.back(),900)}
  catch(e){alertBox(L('Couldn\'t save','Không lưu được'))}};
 
@@ -853,6 +868,7 @@ inline bool text_ok(const String &s, size_t maxLen) {
   return true;
 }
 
+inline bool g_gsOn = false, g_gsSaved = false, g_gsBye = false;  // Sticky on 00b (screens.h); 06y1 Finish with Wi-Fi joined; 06y2 Done
 inline void api_status() {
   if (!web_ok()) return;
   g_webSeen = millis();
@@ -878,6 +894,7 @@ inline void api_status() {
   d["wifi_on"] = g_wifiOn;
   d["home"] = g_webHome;  // 04j Home Wi-Fi: the page shows its warning
   d["lang"] = g_vi ? "vi" : "en";
+  d["gs"] = g_gsOn;  // Get started: the page shows 06y, then 06y1
   d["font"] = cfg_get("font");
   if (g_jr != JR_NONE) {
     static const char *const ST[] = {"", "busy", "ok", "badpass", "fail"};
@@ -938,6 +955,14 @@ inline void api_save() {
     cfg_set("geo_city", city);
   }
   g_wx_next = 0;  // weather for the new city now
+  if (g_gsOn && WiFi.status() == WL_CONNECTED) g_gsSaved = true;  // 00b -> 00c
+  api_reply(200, "OK");
+}
+
+// 06y2 Done: the hotspot goes off once this reply is out (screens.h), and the phone returns to its own Wi-Fi.
+inline void api_gs_done() {
+  if (!web_ok()) return;
+  g_gsBye = true;
   api_reply(200, "OK");
 }
 
@@ -1174,6 +1199,7 @@ inline bool net_begin() {
   g_web.on("/api/join", HTTP_POST, api_join);
   g_web.on("/api/forget", HTTP_POST, api_forget);
   g_web.on("/api/save", HTTP_POST, api_save);
+  g_web.on("/api/gs_done", HTTP_POST, api_gs_done);
   g_web.on("/api/scan", HTTP_POST, api_scan);
   g_web.on("/api/wifi_on", HTTP_POST, api_wifi_on);
   g_web.on("/api/fonts", HTTP_GET, api_fonts);

@@ -149,7 +149,7 @@ inline void power_sleep() {
   hw_battery_read(b0);
   const uint32_t t0 = millis();
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
-  const bool stay = editor_screen();
+  const bool stay = editor_screen() || gs_screen(g_screen);  // Get started: no Home behind it yet
   g_asleep = true;
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) show(SCR_HOME);  // 01b / 01d
@@ -206,6 +206,7 @@ inline void power_loop() {
     Serial.println("[net] no phone for 5 min");
     net_web(false);
     if (g_screen == SCR_WEBSETUP) g_redraw = true;
+    else if (g_screen == SCR_GSSCAN) show(SCR_GSWELCOME);  // its QR is gone: Get started turns the hotspot on again
   }
   if (may_sleep()) power_sleep();
 }

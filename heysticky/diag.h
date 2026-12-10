@@ -19,6 +19,7 @@ constexpr const char *SCR_NAME[] = {
     "notes", "note", "delnote", "discard",
     "library", "book", "contents", "bookerr", "rdfont", "rdnosd", "listen", "working", "review", "done", "failed",
     "bambu", "bbwarn", "usage", "uspair", "usconfirm", "uswarn",
+    "gswelcome", "gslang", "gsscan", "gsdone",
     "settings", "config", "temp", "about", "sdcard", "files", "update",
     "langfont", "syslang", "userfont", "sleep", "sound",
     "bugnew", "buggh", "bugmail", "bugreview"};
