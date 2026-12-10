@@ -189,9 +189,10 @@ inline int draw_bb_notice(const String &head, const String &sub, const String &b
   ui_status_bar(ui_battery_pct());
   bb_topbar(W, title);
   ui_text(F_X32, head, 40, 144, 42);
-  ui_text(F_B25, sub, 40, 194, 33);
-  const int lines = ui_wrap(F_R25, body, 40, 235, 400, 33, 6);  // 09a runs to 5 lines on the device
-  const int by = 235 + lines * 33 + 32;
+  const int y = sub.length() ? 235 : 194;  // no subtitle (10f): the body moves up
+  if (sub.length()) ui_text(F_B25, sub, 40, 194, 33);
+  const int lines = ui_wrap(F_R25, body, 40, y, 400, 33, 6);  // 09a runs to 5 lines on the device
+  const int by = y + lines * 33 + 32;
   ui_button(40, by, 400, 72, true, nullptr, btn);
   return by;
 }

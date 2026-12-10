@@ -565,7 +565,7 @@ async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
   return E('div',{className:'rail'},st(1,first),st(2,L('Paste in Terminal on the Mac:','Dán vào Terminal trên Mac:'),E('p',{className:'cmd',textContent:HELPER}),copy),st(3,L('Tap Pair on the Sticky.','Nhấn Ghép nối trên Sticky.')))};
  if(!U.paired){slot.replaceChildren(E('p',{className:'sd',textContent:L('Your AI plan limits on the Sticky, read from your Mac.','Giới hạn gói AI của bạn trên Sticky, đọc từ Mac.')}),
   steps(L('Open AI Usage on the Sticky and plug it into your Mac.','Mở Mức dùng AI trên Sticky và cắm vào Mac.')),wifi,bye);return}
- // 06x1: limits, the paired Macs, Add a Mac, Wi-Fi Mode
+ // 06x1: the paired Macs, Add a Mac, Wi-Fi Mode, then the detected AI providers
  const ago=()=>!U.at?'':(m=>m<1?L('just now','vừa xong'):m<60?m+L(' min ago',' phút trước'):Math.floor(m/60)+L(' h ago',' giờ trước'))(Math.floor((Date.now()/1000-U.at)/60));
  const word=s=>s==='ok'?L('Updated ','Cập nhật ')+ago():s==='signin'?L('Sign in on the Mac','Đăng nhập trên Mac'):s==='missing'?L('Not installed','Chưa cài'):s==='error'?L('Couldn\'t read','Không đọc được'):U.reached?'':L('Open AI Usage on the Sticky','Mở Mức dùng AI trên Sticky');
  const row=(k,s)=>E('div',{className:'r'},E('b',{className:'n',textContent:k}),E('small',{textContent:word(s)}));
@@ -576,8 +576,11 @@ async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  if(macs.length>=3)addBox.append(E('p',{className:'sd',textContent:L('3 of 3 Macs. Pairing another replaces the one paired longest ago.','Đã đủ 3 Mac. Ghép nối thêm sẽ thay Mac ghép nối lâu nhất.')}));
  add.onclick=()=>{api('/api/usage/open',{x:1}).catch(()=>{});  // the Sticky opens AI Usage, ready for the offer
   addBox.replaceChildren(steps(L('Plug the Sticky into the new Mac.','Cắm Sticky vào Mac mới.')))};
- slot.replaceChildren(E('div',{className:'g',style:'margin-top:14px'},row('Claude',U.claude),row('Codex',U.codex),row('Gemini',U.gemini)),
-  E('b',{className:'uh',textContent:L('Macs','Máy Mac')}),...macs.map(macRow),addBox,wifi,bye)}
+ // Detected AI providers: the ones the helper found (not installed: left out)
+ const found=[['Claude',U.claude],['Codex',U.codex],['Gemini',U.gemini]].filter(([,s])=>s!=='missing');
+ slot.replaceChildren(E('b',{className:'uh',textContent:L('Macs','Máy Mac')}),...macs.map(macRow),addBox,wifi,
+  E('b',{className:'uh',style:'margin:0',textContent:L('Detected AI providers','Dịch vụ AI đã phát hiện')}),
+  found.length?E('div',{className:'g',style:'margin-top:10px'},...found.map(([k,s])=>row(k,s))):E('p',{className:'sd',textContent:L('None of Claude Code, Codex or Gemini is installed on the Mac.','Chưa cài Claude Code, Codex hay Gemini trên Mac.')}),bye)}
 let A={};
 async function aiLoad(){try{A=await(await api('/api/ai')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
 const SVC={stt:()=>L('Speech-to-text','Giọng nói thành chữ'),nai:()=>L('AI for notes & to-dos','AI cho ghi chú & việc cần làm')};
