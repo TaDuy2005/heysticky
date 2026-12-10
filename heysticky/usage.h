@@ -1,7 +1,7 @@
 // AI Usage (ROADMAP "AI Usage", Figma 10*, 06x): Claude Code and Codex plan limits read by HeySticky Helper on a Mac.
 // Pairing runs once over the USB cable (helper/heysticky_helper.py pair): the helper sends a 256-bit key, the SHA-256
 // of its TLS certificate and the Mac's name; the Sticky keeps them only after a tap on Pair (10e).
-// Links, picked in Web setup (06x / 06x1 "Read over Wi-Fi", flash us_wifi):
+// Links, picked in Web setup (06x / 06x1 "Wi-Fi Mode", flash us_wifi):
 //   off (default): the USB cable only. The helper asks "HEYSTICKY WANT?" every few seconds; while a reading is due the
 //     Sticky says yes and the helper sends it, signed with HMAC-SHA256 under the pairing key. Works with Wi-Fi off.
 //   on: the cable while the Sticky is plugged in and the helper is asking on it, otherwise Wi-Fi, chosen per reading.
@@ -78,7 +78,7 @@ inline int us_count() {
   return n;
 }
 inline bool us_paired() { return us_count() > 0; }
-inline bool us_wifi() { return cfg_get("us_wifi") == "1"; }  // "Read over Wi-Fi"; off = the USB cable
+inline bool us_wifi() { return cfg_get("us_wifi") == "1"; }  // "Wi-Fi Mode"; off = the USB cable
 
 inline int us_sel() {  // the Mac read over Wi-Fi: the one picked on the phone page, else the first; -1: none
   us_macs_load();
@@ -450,7 +450,7 @@ inline void api_usage_unpair() {  // a Mac's bin on 06x1 (i): tell its helper, t
   api_reply(200, "OK");
 }
 
-inline void api_usage_wifi() {  // 06x1 "Read over Wi-Fi" (on) and the Mac it reads from (mac), saved as they change
+inline void api_usage_wifi() {  // 06x1 "Wi-Fi Mode" (on) and the Mac it reads from (mac), saved as they change
   if (g_web.hasArg("mac")) {
     const int i = g_web.arg("mac").toInt();
     if (i < 0 || i >= US_MACS || !us_used(g_usMacs[i])) return api_reply(400, "No such Mac");

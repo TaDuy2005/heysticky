@@ -538,7 +538,7 @@ async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad
   slot.replaceChildren(E('div',{className:'ps'},E('b',{textContent:BB.name}),ed,del))}
  if(!BB.signed)signin();else if(!BB.sn)printers();else saved()}
 // ---------- AI Usage (06x set up, 06x1 paired): HeySticky Helper on the Mac pairs over the USB cable ----------
-// 06x / 06x1 "Read over Wi-Fi" (off by default): off = the USB cable only, on = the cable when plugged in, else Wi-Fi.
+// 06x / 06x1 "Wi-Fi Mode" (off by default): off = the USB cable only, on = the cable when plugged in, else Wi-Fi.
 const HELPER='curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh';
 async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  try{U=await(await api('/api/usage')).json()}catch(e){return alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'))}
@@ -546,7 +546,7 @@ async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
  const wsw=E('input',{type:'checkbox',className:'sw',id:'u-wifi',checked:!!U.wifi});  // 06x and 06x1, saved as it flips
  let onWifi=()=>{};  // paired with several Macs: shows the Mac picker while Wi-Fi is on
  wsw.onchange=async()=>{try{if(!(await api('/api/usage/wifi',{on:wsw.checked?1:0})).ok)throw 0}catch(e){wsw.checked=!wsw.checked;alertBox(L('Couldn\'t save','Không lưu được'),'')}onWifi()};
- const tip=lab('u-wifi',L('Read over Wi-Fi','Đọc qua Wi-Fi'),L('On: the Sticky switches between the cable and Wi-Fi by itself, and uses the cable whenever it\'s plugged into the Mac. Off: cable only.','Bật: Sticky tự chuyển giữa cáp và Wi-Fi, và dùng cáp mỗi khi cắm vào Mac. Tắt: chỉ dùng cáp.'));
+ const tip=lab('u-wifi',L('Wi-Fi Mode','Chế độ Wi-Fi'),L('On: plugged into a paired Mac, the Sticky reads over the cable; otherwise it reads over Wi-Fi from your Mac (with several Macs, the one picked below). It switches by itself. Off: cable only.','Bật: khi cắm vào Mac đã ghép nối, Sticky đọc qua cáp; khi không cắm, Sticky đọc qua Wi-Fi từ Mac của bạn (nếu có nhiều Mac, là Mac chọn bên dưới). Sticky tự chuyển. Tắt: chỉ dùng cáp.'));
  tip.style.cssText='flex:1;margin:0';tip.firstChild.style.cssText='flex:none;margin:0;font-size:16px;font-weight:700';  // 06x2: the (i) opens the tip
  const link=[E('div',{className:'g',style:'margin:14px 0 10px;overflow:visible'},E('div',{className:'r',style:'border-radius:6px'},tip,wsw)),  // the tip hangs out of the box
   E('p',{className:'sd',style:'font-weight:600',textContent:L('⚠  Wi-Fi may not work on office, school or guest networks that stop devices from reaching each other. Use the cable there.','⚠  Wi-Fi có thể không dùng được trên mạng văn phòng, trường học hoặc mạng khách vì các mạng này chặn thiết bị kết nối với nhau. Hãy dùng cáp ở đó.')})];
@@ -570,7 +570,7 @@ async function usgView(){const v=$('v-usg');v.replaceChildren();let U;
   return E('div',{className:'ps'},E('b',{textContent:m.name}),del)};
  const pick=E('select',{id:'u-mac'},...macs.map(m=>E('option',{value:m.i,textContent:m.name})));pick.value=U.sel;  // 06x1: the Mac read over Wi-Fi
  pick.onchange=async()=>{try{if(!(await api('/api/usage/wifi',{mac:pick.value})).ok)throw 0}catch(e){pick.value=U.sel;alertBox(L('Couldn\'t save','Không lưu được'),'')}U.sel=+pick.value};
- const pickBox=E('div',{style:'margin:0 0 14px'},lab('u-mac',L('Read over Wi-Fi from','Đọc qua Wi-Fi từ'),L('Off the cable, the Sticky reads from this Mac. On a cable it reads from the Mac it\'s plugged into.','Khi không cắm cáp, Sticky đọc từ Mac này. Khi cắm cáp, Sticky đọc từ Mac đang cắm.')),pick);
+ const pickBox=E('div',{style:'margin:0 0 14px'},lab('u-mac',L('Mac for Wi-Fi Mode','Mac cho Chế độ Wi-Fi'),L('Off the cable, the Sticky reads from this Mac. On a cable it reads from the Mac it\'s plugged into.','Khi không cắm cáp, Sticky đọc từ Mac này. Khi cắm cáp, Sticky đọc từ Mac đang cắm.')),pick);
  onWifi=()=>{pickBox.hidden=!(wsw.checked&&macs.length>1)};onWifi();
  const ago=s=>!U.at?'':(m=>m<1?L('just now','vừa xong'):m<60?m+L(' min ago',' phút trước'):Math.floor(m/60)+L(' h ago',' giờ trước'))(Math.floor((Date.now()/1000-U.at)/60));
  const word=s=>s==='ok'?L('Reading, ','Đang đọc, ')+ago():s==='signin'?L('Sign in on the Mac','Đăng nhập trên Mac'):s==='missing'?L('Not installed','Chưa cài'):s==='error'?L('Couldn\'t read','Không đọc được'):U.reached?'':L('Open AI Usage on the Sticky','Mở Mức dùng AI trên Sticky');

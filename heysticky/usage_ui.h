@@ -156,16 +156,16 @@ inline void draw_usage() {
     us_frame(TR("AI Usage", "Mức dùng AI"), nullptr);
     const bool wifi = us_wifi();
     if (wifi && !g_plugged && WiFi.status() != WL_CONNECTED)  // plugged in, the cable may still bring a reading
-      us_message(TR("No Wi-Fi", "Không có Wi-Fi"), "", TR("Read over Wi-Fi is on: the Sticky reads your limits from your Mac over Wi-Fi.",
-                                                         "Đọc qua Wi-Fi đang bật: Sticky đọc giới hạn từ Mac qua Wi-Fi."), "");
+      us_message(TR("No Wi-Fi", "Không có Wi-Fi"), "", TR("Wi-Fi Mode is on: the Sticky reads your limits from your Mac over Wi-Fi.",
+                                                         "Chế độ Wi-Fi đang bật: Sticky đọc giới hạn từ Mac qua Wi-Fi."), "");
     else if (net == USN_NONE)
       us_message(TR("Connecting…", "Đang kết nối…"), "", String(TR("Looking for ", "Đang tìm ")) + mac +
                  (wifi ? TR(" on this Wi-Fi.", " trên Wi-Fi này.") : TR(" on the USB cable.", " qua cáp USB.")), "");
     else if (!wifi)
       us_message(TR("Plug into your Mac", "Cắm vào Mac"), TR("AI Usage reads over the USB cable", "Mức dùng AI đọc qua cáp USB"),
                  String(TR("Plug the Sticky into ", "Cắm Sticky vào ")) + mac +
-                     TR(" with a USB-C data cable and keep HeySticky Helper running. To read over Wi-Fi instead, turn on Read over Wi-Fi in Web setup.",
-                        " bằng cáp USB-C có truyền dữ liệu và để HeySticky Helper chạy. Muốn đọc qua Wi-Fi, bật Đọc qua Wi-Fi trong Cài đặt qua web."), "");
+                     TR(" with a USB-C data cable and keep HeySticky Helper running. To read over Wi-Fi instead, turn on Wi-Fi Mode in Web setup.",
+                        " bằng cáp USB-C có truyền dữ liệu và để HeySticky Helper chạy. Muốn đọc qua Wi-Fi, bật Chế độ Wi-Fi trong Cài đặt qua web."), "");
     else
       us_message(TR("Computer not found", "Không thấy máy tính"), TR("Start HeySticky Helper", "Mở HeySticky Helper"),
                  String(TR("It runs on ", "Ứng dụng chạy trên ")) + mac + TR(", reads your Claude, Codex and Gemini limits and shares them on this Wi-Fi.",
