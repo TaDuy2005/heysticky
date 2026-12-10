@@ -20,7 +20,10 @@ inline bool may_sleep() {
   if (g_screen == SCR_USPAIR || g_screen == SCR_USCONFIRM) return false;  // asleep, the Sticky can't hear the helper on USB
   // AI Usage stays live (10f warns on battery in Wi-Fi mode); in cable mode on battery nothing can update, so it sleeps.
   if ((g_screen == SCR_USAGE && (g_plugged || us_wifi())) || g_screen == SCR_USWARN) return false;
-  return millis() - g_lastInput >= g_sleepMin * 60000UL;
+  // Idle since the last touch or button, or the last phone page request, whichever is later: Get started is done on
+  // the phone, and 00c fell asleep the moment Done turned the hotspot off.
+  const uint32_t last = int32_t(g_webSeen - g_lastInput) > 0 ? g_webSeen : g_lastInput;
+  return millis() - last >= g_sleepMin * 60000UL;
 }
 
 // Editors sleep on their own screen (no Home, no moon): light sleep keeps the typing, the top button comes back to it.
