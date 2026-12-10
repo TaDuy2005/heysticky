@@ -330,8 +330,8 @@ function go(v,d){view=v;det=d||'';dirty=()=>false;
  if(v==='gsdone'){const b=E('button',{className:'btn k',textContent:L('Done','Xong')});
   b.onclick=async()=>{b.disabled=true;spinBox(L('Turning off the hotspot…','Đang tắt điểm phát…'),L('Your phone goes back to its own Wi-Fi.','Điện thoại sẽ quay về Wi-Fi của bạn.'));  // 06y2a, until the phone leaves
    try{await api('/api/gs_done',{})}catch(e){}};  // the hotspot goes off: the phone returns to its own Wi-Fi
-  const n=$('name').value.trim(),y=$('city').value.trim(),P=(s,z,h)=>E('p',{style:'font-size:'+z+'px;line-height:'+h+'px;margin:0 0 16px',textContent:s});  // 06y2, like the Sticky's 00c
-  const hi=(n?L('Hi '+n+'! ','Chào '+n+'! '):'')+(y?L('Weather for '+y+' is on Home.','Thời tiết '+y+' ở Trang chủ.'):L('Your Sticky is ready.','Sticky đã sẵn sàng.'));
+  const n=$('name').value.trim(),P=(s,z,h)=>E('p',{style:'font-size:'+z+'px;line-height:'+h+'px;margin:0 0 16px',textContent:s});  // 06y2, like the Sticky's 00c
+  const hi=(n?L('Hi '+n+'! ','Chào '+n+'! '):'')+L('Ready to get things done?','Sẵn sàng bắt tay vào việc chưa?');
   // the message in the middle of the screen, Done at the bottom (header 90 px + the view's 20 px padding twice)
   $('v-gsdone').replaceChildren(E('div',{style:'min-height:calc(100vh - 130px);min-height:calc(100dvh - 130px);display:flex;flex-direction:column'},E('div',{style:'flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding-bottom:14px'},E('img',{src:MASCOT,alt:'',width:240,height:200,style:'display:block'}),
    E('h2',{style:'font-size:28px;line-height:36px;font-weight:800;margin:16px 0;text-transform:none;letter-spacing:0',textContent:L('You\'re all set','Xong rồi!')}),P(hi,18,26),P(L('To change anything later, open Settings › Web setup on the Sticky.','Muốn đổi gì sau này, mở Cài đặt › Cài đặt qua web trên Sticky.'),13,18)),b))}

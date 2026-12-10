@@ -366,10 +366,9 @@ inline void draw_gs_done() {  // 00c
   ui_status_bar(ui_battery_pct());
   ui_icon(ICON_ALLSET, 70, 150);  // the 00a mascot, thumbs up
   ui_text(F_X40, TR("You're all set", "Xong rồi!"), W / 2, 470, 52, AL_CENTER);
-  const String name = cfg_get("name"), city = cfg_get("city");
+  const String name = cfg_get("name");
   String s = name.length() ? TR("Hi " + name + "! ", "Chào " + name + "! ") : String();
-  s += city.length() ? TR("Weather for " + city + " is on Home.", "Thời tiết " + city + " ở Trang chủ.")
-                     : TR("Your Sticky is ready.", "Sticky đã sẵn sàng.");
+  s += TR("Ready to get things done?", "Sẵn sàng bắt tay vào việc chưa?");
   ui_wrap(F_R30, s, 40, 538, 400, 40, 3, AL_CENTER);
   ui_button(40, 712, 400, 72, true, nullptr, TR("Go to Home", "Về Trang chủ"));
 }
