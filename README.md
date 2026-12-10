@@ -242,6 +242,10 @@ Wi-Fi when it isn't (on the same network). macOS may ask whether `python3` may a
 Office, school and guest networks that stop devices from reaching each other may not work over Wi-Fi; use the cable
 there.
 
+**Pair again** after reinstalling the helper, or when the Sticky lost its settings: open **Apps › AI Usage** on the
+Sticky, plug it into the Mac, run the install command again and tap **Pair**. No need to unpair first; **Cancel** keeps
+the old pairing. When a Sticky on the cable doesn't know this Mac, `~/.heysticky/helper.log` says so.
+
 **Remove it** with the same command ending in `| sh -s uninstall`. To keep the helper but forget the Sticky, unpair
 from the phone page.
 

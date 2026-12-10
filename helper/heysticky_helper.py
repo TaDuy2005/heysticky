@@ -463,6 +463,7 @@ def sign(key: str, text: str) -> str:
 
 def usb_loop(cache: Cache) -> None:
     """The cable link: every few seconds ask each Sticky on USB whether it wants a reading; send it signed."""
+    unknown = set()  # ports whose Sticky said it doesn't know this Mac: said once each, until it answers again
     while True:
         time.sleep(USB_POLL_S)
         key = load_config().get("key")
@@ -478,7 +479,16 @@ def usb_loop(cache: Cache) -> None:
                 continue  # busy (a flash, `pair` or a serial monitor that locks it) or just unplugged
             try:
                 p.send(f"HEYSTICKY WANT? {addr} {sign(key, addr)}")
-                if p.wait("HEYSTICKY WANT", 2) == "HEYSTICKY WANT 1" and (data := cache.get()):
+                want = p.wait("HEYSTICKY WANT", 2)
+                if want == "HEYSTICKY WANT 0 UNKNOWN":  # our key isn't its key (older firmware just says WANT 0)
+                    if path not in unknown:
+                        unknown.add(path)
+                        log(f"usb {os.path.basename(path)}: this Sticky isn't paired with this Mac. Open AI Usage "
+                            f"on it and run: python3 {os.path.abspath(__file__)} pair")
+                    continue
+                if want:
+                    unknown.discard(path)
+                if want == "HEYSTICKY WANT 1" and (data := cache.get()):
                     body = json.dumps(data, separators=(",", ":"))  # ASCII, one line
                     p.send(f"HEYSTICKY USAGE {sign(key, body)} {body}")
                     # Hold the port until the Sticky has it: the driver drops what hasn't left when the port closes.

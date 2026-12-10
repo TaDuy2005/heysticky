@@ -243,11 +243,12 @@ inline void usage_loop() {
   static uint32_t drawn = 0, checked = 0;
   static bool plugged = false;
   us_serial_loop();
-  g_usPairOpen = g_screen == SCR_USPAIR;
+  // 10 takes an offer too: a reinstalled helper or a Sticky that lost its key pairs again without the bin
+  g_usPairOpen = g_screen == SCR_USPAIR || g_screen == SCR_USAGE;
   if (g_usAsk && millis() - g_usAskAt > US_PAIR_WAIT_MS) us_pair_answer(false);  // the helper has given up
-  if (g_usAsk && g_screen == SCR_USPAIR) { show(SCR_USCONFIRM); return; }
+  if (g_usAsk && g_usPairOpen) { show(SCR_USCONFIRM); return; }
   if (g_usAsk && g_screen != SCR_USCONFIRM) us_pair_answer(false);               // left 10e without an answer
-  if (!g_usAsk && g_screen == SCR_USCONFIRM) { show(SCR_USPAIR); return; }
+  if (!g_usAsk && g_screen == SCR_USCONFIRM) { open_usage(); return; }           // 10d, or 10 when still paired
   usage_run(g_screen == SCR_USAGE);
   if (!us_screen(g_screen)) return;
   if (millis() - checked >= 1000) {
@@ -1019,7 +1020,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_USPAIR: if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); show(SCR_WEBSETUP); } return;
     case SCR_USCONFIRM:
       if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); us_pair_answer(true); open_usage(); }
-      else if (us_hit(g_usBtnB, x0, y0)) { hw_beep(); us_pair_answer(false); show(SCR_USPAIR); }
+      else if (us_hit(g_usBtnB, x0, y0)) { hw_beep(); us_pair_answer(false); open_usage(); }  // Cancel keeps the old pairing
       return;
     case SCR_TODO: todo_tap(x0, y0); return;
     case SCR_TASK: editor_tap(x0, y0); return;

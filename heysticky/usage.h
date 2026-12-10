@@ -49,7 +49,7 @@ inline UsPairReq g_usReq;            // the helper's offer, waiting for Pair / C
 inline String g_usAskName;           // the Mac's name in that offer
 inline volatile bool g_usAsk = false;
 inline uint32_t g_usAskAt = 0;
-inline bool g_usPairOpen = false;    // 10d is on screen: only then is an offer taken
+inline bool g_usPairOpen = false;    // 10d or 10 is on screen: only then is an offer taken
 
 // Cable link: the worker sets g_usWant and waits; the helper's next WANT? gets a yes, then its USAGE line lands here.
 inline SemaphoreHandle_t g_usLock = nullptr;
@@ -59,7 +59,10 @@ inline String g_usUsbBody;           // guarded by g_usLock
 
 inline void us_want_line(const char *line) {
   UsWant w;
-  if (!us_paired() || !us_want_parse(line, w) || !us_signed(w.msg, w.sig)) { Serial.println("HEYSTICKY WANT 0"); return; }
+  if (!us_want_parse(line, w)) { Serial.println("HEYSTICKY WANT 0"); return; }
+  // Not our key (helper reinstalled, Sticky wiped or paired elsewhere): the helper says so instead of going quiet.
+  // Older helpers match only "HEYSTICKY WANT 1", so the extra word is still a no to them.
+  if (!us_paired() || !us_signed(w.msg, w.sig)) { Serial.println("HEYSTICKY WANT 0 UNKNOWN"); return; }
   uint8_t hw[6];
   if (strcmp(w.ip, "-") && cfg_get("us_ip") != w.ip) cfg_set("us_ip", w.ip);  // fresh addresses for Wi-Fi mode
   if (us_hw_parse(w.hw, hw) && cfg_get("us_hw") != w.hw) cfg_set("us_hw", w.hw);

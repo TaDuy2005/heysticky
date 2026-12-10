@@ -116,6 +116,7 @@ inline bool us_hw_parse(const char *s, uint8_t out[6]) {
 
 // Cable link (the default), lines from the helper, each signed with HMAC-SHA256 under the pairing key:
 //   "HEYSTICKY WANT? <ip> <hw> <sig of "<ip> <hw>">"   every few seconds: does the Sticky want a reading?
+//                                                     ("HEYSTICKY WANT 0 UNKNOWN": not signed with its key)
 //   "HEYSTICKY USAGE <sig of json> <json>"            the reading, after the Sticky said "HEYSTICKY WANT 1";
 //                                                     the Sticky answers "HEYSTICKY GOT" (or "HEYSTICKY BAD")
 struct UsWant { char ip[16] = "", hw[18] = "", sig[65] = "", msg[34] = ""; };
