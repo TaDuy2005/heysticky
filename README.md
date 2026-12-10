@@ -30,8 +30,9 @@ your phone. Every screen, the phone page and voice input work in **English and T
 mix both.
 
 > [!WARNING]
-> **Installed HeySticky before v1.3.1? Update once over USB.** Earlier versions use a flash layout that can't take a
-> Wi-Fi update this big, so Software Update can't install it. Install the latest version once from Sticky Playground
+> **Installed HeySticky older than v1.3.1 before 27 November 2026? Update once over USB.** Those installs use a flash
+> layout that can't take a Wi-Fi update this big, so Software Update can't install it. A 1.2.0 installed from Sticky
+> Playground on or after that day already has the new layout. Install the latest version once from Sticky Playground
 > or with esptool ([Getting started](#getting-started)); after that, updates come over Wi-Fi again. Settings stay;
 > to-dos, notes and books are on the card.
 
