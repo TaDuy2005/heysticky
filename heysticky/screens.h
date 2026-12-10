@@ -310,7 +310,8 @@ inline void bambu_loop() {
 // ---------- 00a-00c Get started ----------
 inline bool gs_screen(Screen s) { return s >= SCR_GSWELCOME && s <= SCR_GSDONE; }
 inline bool gs_first() { return !g_wifi.count && cfg_get("name").isEmpty(); }  // a new Sticky: boot opens 00a
-inline uint32_t g_gsOffAt = 0;  // 06y2 Done at: the hotspot goes off a second later, once the reply is out
+inline uint32_t g_gsOffAt = 0;  // 06y2 Done at: the hotspot goes off GS_OFF_MS later, once the reply is out
+constexpr uint32_t GS_OFF_MS = 200;  // calibration knob: long enough for the reply to reach the phone
 
 // ---------- navigation ----------
 inline Screen g_discardBack = SCR_TASK;  // 02j Cancel returns here
@@ -1173,7 +1174,7 @@ inline void screens_loop() {
     if (g_screen == SCR_GSSCAN) show(SCR_GSDONE);
   }
   if (g_gsBye) { g_gsBye = false; g_gsOffAt = millis() | 1; }
-  if (g_gsOffAt && millis() - g_gsOffAt >= 1000) {
+  if (g_gsOffAt && millis() - g_gsOffAt >= GS_OFF_MS) {
     g_gsOffAt = 0;
     net_web(false);
     if (g_screen == SCR_GSDONE) g_redraw = true;  // hotspot icon gone from the status bar

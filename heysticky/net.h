@@ -328,7 +328,8 @@ function go(v,d){view=v;det=d||'';dirty=()=>false;
  if(v==='setup')counts();if(v==='todo')todoView();if(v==='task')taskView();if(v==='notes')notesView();if(v==='reader')readerView();if(v==='books')booksView();if(v==='rfonts')rfontsView();if(v==='note')noteView();if(v==='noteed')noteEdView();if(v==='bug')bugView();
  if(v==='profile'){$('name').value=S.name||'';$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=GS?L('✓  Finish','✓  Hoàn tất'):L('✓  Save to Sticky','✓  Lưu vào Sticky')}
  if(v==='gsdone'){const b=E('button',{className:'btn k',textContent:L('Done','Xong')});
-  b.onclick=async()=>{b.disabled=true;try{await api('/api/gs_done',{})}catch(e){}};  // the hotspot goes off: the phone returns to its own Wi-Fi
+  b.onclick=async()=>{b.disabled=true;spinBox(L('Turning off the hotspot…','Đang tắt điểm phát…'),L('Your phone goes back to its own Wi-Fi.','Điện thoại sẽ quay về Wi-Fi của bạn.'));  // 06y2a, until the phone leaves
+   try{await api('/api/gs_done',{})}catch(e){}};  // the hotspot goes off: the phone returns to its own Wi-Fi
   const n=$('name').value.trim(),y=$('city').value.trim(),P=(s,z,h)=>E('p',{style:'font-size:'+z+'px;line-height:'+h+'px;margin:0 0 16px',textContent:s});  // 06y2, like the Sticky's 00c
   const hi=(n?L('Hi '+n+'! ','Chào '+n+'! '):'')+(y?L('Weather for '+y+' is on Home.','Thời tiết '+y+' ở Trang chủ.'):L('Your Sticky is ready.','Sticky đã sẵn sàng.'));
   // the message in the middle of the screen, Done at the bottom (header 90 px + the view's 20 px padding twice)
@@ -404,6 +405,7 @@ async function join(ssid,pass){pending=true;S.join={ssid,state:'busy'};render();
  }
 
 function close(){$('ov').replaceChildren()}
+function spinBox(t,x){const sp=H(svg(36,'<circle cx="12" cy="12" r="9" opacity=".2"/><path d="M21 12a9 9 0 0 0-9-9"/>'));sp.classList.add('spin');popBox(sp,t,x)}  // a wait, no button
 function sheet(ssid){const pw=E('input',{type:'password',placeholder:L('Password','Mật khẩu'),maxLength:63,autocomplete:'off'});
  const nm=E('input',{placeholder:L('Network name','Tên mạng'),maxLength:32,autocomplete:'off',autocapitalize:'off'});
  const x=E('button',{className:'rb',textContent:'✕',ariaLabel:'Cancel'}),ok=E('button',{className:'rb k',textContent:'✓',ariaLabel:'Join'});
@@ -434,8 +436,9 @@ c.oninput=()=>{lat=lon='';clearTimeout(t);const q=c.value.trim();
   l.hidden=!l.children.length}catch(e){l.hidden=true}},300)};
 document.addEventListener('click',e=>{if(!l.contains(e.target)&&e.target!==c)l.hidden=true});
 $('v-profile').onsubmit=async e=>{e.preventDefault();const b=$('save');
+ if(GS)spinBox(L('Finishing setup…','Đang hoàn tất…'),L('Saving your name and city on the Sticky.','Đang lưu tên và thành phố vào Sticky.'));  // 06y1a
  try{const r=await api('/api/save',{name:$('name').value,city:c.value,lat,lon});if(!r.ok)throw 0;
-  if(GS){go('gsdone');return}
+  if(GS){close();go('gsdone');return}
   b.textContent=L('✓  Saved','✓  Đã lưu');await load();setTimeout(()=>history.back(),900)}
  catch(e){alertBox(L('Couldn\'t save','Không lưu được'))}};
 
