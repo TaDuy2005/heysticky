@@ -22,7 +22,7 @@ if [ "${1:-}" = uninstall ]; then
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
   rm -f "$PLIST"
   rm -rf "$DIR"
-  echo "HeySticky Helper removed. On the Sticky, AI Usage asks to pair again."
+  echo "HeySticky Helper removed. To pair again, run the install command with AI Usage open on the Sticky."
   exit 0
 fi
 
