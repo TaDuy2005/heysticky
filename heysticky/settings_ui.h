@@ -332,6 +332,48 @@ inline void draw_websetup(bool loading = false) {  // loading: toggle already On
   ui_text(F_R25, TR("It may open by itself.", "Trang có thể tự mở."), W / 2, 689, 35, AL_CENTER);
 }
 
+// ---------- 00a-00c Get started: the first start, with no saved Wi-Fi and no name (screens.h gs_*) ----------
+inline void draw_gs_welcome() {  // 00a, English only: the language is picked next (00a1)
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_icon(ICON_WELCOME, 70, 96);
+  ui_text(F_X40, "Welcome to", W / 2, 446, 53, AL_CENTER);
+  ui_text(F_X64, "HeySticky", W / 2, 498, 84, AL_CENTER);
+  ui_wrap(F_R25, "Your calm e-paper assistant", 40, 596, 400, 33, 2, AL_CENTER);
+  ui_button(40, 712, 400, 72, true, nullptr, "Get started");
+}
+
+inline void draw_gs_lang() {  // 00a1: both names in the title, so either reader knows the screen
+  draw_choices("Language / Ngôn ngữ", {"English", "Tiếng Việt"}, g_vi);
+  ui_button(40, 712, 400, 72, true, nullptr, TR("Continue", "Tiếp tục"));
+}
+
+inline void draw_gs_scan() {  // 00b: the hotspot's QR between the steps; the phone page walks through 2 and 3
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(TR("Get started", "Bắt đầu"), "");
+  ui_step(1, TR("Scan with your phone.", "Quét bằng điện thoại."), 40, 130, 400, F_R25, 33);
+  ws_qr(String("WIFI:T:WPA;S:") + AP_SSID + ";P:" + g_apPass + ";;", 184);
+  kv_center("Wi-Fi", AP_SSID, 377);
+  kv_center(TR("Password", "Mật khẩu"), g_apPass, 424);
+  ui_text(F_R25, TR("Or open ", "Hoặc mở ") + WiFi.softAPIP().toString(), W / 2, 471, 35, AL_CENTER);
+  const int y = ui_step(2, TR("Choose your home Wi-Fi.", "Chọn Wi-Fi nhà bạn."), 40, 518, 400, F_R25, 33);
+  ui_step(3, TR("Add your name and city.", "Nhập tên và thành phố."), 40, y, 400, F_R25, 33);
+}
+
+inline void draw_gs_done() {  // 00c
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_icon(ICON_ALLSET, 70, 150);  // the 00a mascot, thumbs up
+  ui_text(F_X40, TR("You're all set", "Xong rồi!"), W / 2, 470, 52, AL_CENTER);
+  const String name = cfg_get("name"), city = cfg_get("city");
+  String s = name.length() ? TR("Hi " + name + "! ", "Chào " + name + "! ") : String();
+  s += city.length() ? TR("Weather for " + city + " is on Home.", "Thời tiết " + city + " ở Trang chủ.")
+                     : TR("Your Sticky is ready.", "Sticky đã sẵn sàng.");
+  ui_wrap(F_R30, s, 40, 538, 400, 40, 3, AL_CENTER);
+  ui_button(40, 712, 400, 72, true, nullptr, TR("Go to Home", "Về Trang chủ"));
+}
+
 // ---------- 04p-04t Report a bug (report.h) ----------
 inline Report g_bug;         // the report being made: a new ID per draft, the AI's title ("" when written on the phone)
 inline String g_bugBody;     // the AI's text

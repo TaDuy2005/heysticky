@@ -34,7 +34,8 @@ void setup() {
   font_apply(cfg_get("font"));  // user font from the card; built-in if it is missing
   const bool joined = net_begin();
   phone_begin();  // To-do / Notes on the phone page
-  show(joined ? SCR_HOME : SCR_WEBSETUP);  // Wi-Fi joins in the background; no saved network -> hotspot + 04j
+  // Wi-Fi joins in the background; no saved network -> hotspot + 04j, or 00a Get started on a new Sticky
+  show(joined ? SCR_HOME : gs_first() ? SCR_GSWELCOME : SCR_WEBSETUP);
   ota_mark_good();  // display, touch and SD came up: keep this image (no rollback)
   diag_wdt_begin();  // from here a frozen loop restarts and is logged
 }

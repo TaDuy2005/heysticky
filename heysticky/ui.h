@@ -154,6 +154,14 @@ inline int ui_wrap(const Font &f, const String &s, int x, int y, int w, int line
   return ls.size();
 }
 
+// Numbered steps on a rail (Figma 10d/10g, 00b): number, 2 px rule, wrapped text; returns the y under the last one.
+inline int ui_step(int n, const String &s, int x, int y, int w, const Font &f, int lh) {
+  ui_text(F_X32, String(n), x, y, 42);
+  const int rail = x + 30, h = ui_wrap(f, s, rail + 14, y + 4, w - 44, lh, 4) * lh + 8;
+  display.fillRect(rail, y, 2, h, INK);
+  return y + max(42, h) + 12;
+}
+
 // Scrollbar on the right edge (Figma 03c / 04k): 1 px track, 5 px thumb sized and placed by the part in view.
 inline void ui_scrollbar(int y, int h, int top, int shown, int n) {
   const int bh = max(24, h * shown / n);

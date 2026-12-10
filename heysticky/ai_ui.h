@@ -6,8 +6,8 @@
 #include "src/icons.h"
 
 // ---------- 05 Listening ----------
-// Waveform strip (Figma `Waveform`, 260x80 at 110,503): 19 bars 8 px wide every 14 px, round ends.
-constexpr int WAVE_X = 110, WAVE_Y = 503, WAVE_W = 260, WAVE_H = 80, WAVE_BARS = 19;
+// Waveform strip (Figma `Waveform`, 260x80 at 110,542): 19 bars 8 px wide every 14 px, round ends.
+constexpr int WAVE_X = 110, WAVE_Y = 542, WAVE_W = 260, WAVE_H = 80, WAVE_BARS = 19;
 constexpr uint8_t WAVE_SHAPE[WAVE_BARS] = {10, 22, 40, 62, 48, 30, 70, 56, 34, 18, 44, 66, 38, 24, 52, 30, 14, 26, 12};  // Step=1
 constexpr float WAVE_DB_FLOOR = -62, WAVE_DB_FULL = -32;  // calibration knobs: mean level (dBFS) shown flat / full height
 constexpr uint32_t WAVE_EVERY_MS = 350;                    // Figma: one step every 0.35 s (a partial takes ~860 ms anyway)
@@ -32,9 +32,8 @@ inline void draw_wave(float level, int step) {
 inline void draw_listen() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  ui_text(F_X40, TR("Listening…", "Đang nghe…"), W / 2, 241, 48, AL_CENTER);  // Figma: ExtraBold 36; nearest built-in is 40
-  display.fillCircle(240, 396, 85, INK);                                       // Badge 170 at 155,311
-  ui_icon(ICON_MIC85, 198, 354, PAPER);                                        // icon/mic 85 at 197.5,353.5
+  ui_text(F_X40, TR("Listening…", "Đang nghe…"), W / 2, 202, 48, AL_CENTER);  // Figma: ExtraBold 36; nearest built-in is 40
+  ui_icon(ICON_AI_LISTEN, 90, 272);                                            // mascot, waving
   draw_wave(0, 0);
 }
 
@@ -45,15 +44,22 @@ inline String clip_chars(const String &s, unsigned n) {  // first n UTF-8 charac
   return i < s.length() ? s.substring(0, i) + "…" : s;
 }
 
-// ---------- 05a Working: badge with moving dots, title, three steps (Figma 05a, content at 40,228) ----------
+// ---------- 05a Working: thinking mascot, title, three steps (Figma 05a, content at 40,175) ----------
 inline int g_aiStep = 1;  // the step in progress: 1 sorting (Heard you is done on arrival), 2 saving, 3 all done
 
-constexpr int WORK_Y = 463, WORK_H = 133;  // the steps
-constexpr int DOTS_X = 205, DOTS_Y = 296, DOTS_W = 70, DOTS_H = 14;  // the dots inside the badge (centre 240,303)
+constexpr int WORK_Y = 516, WORK_H = 133;  // the steps
+constexpr int THINK_X = 105, THINK_Y = 175;  // the mascot (270x256), its thought bubbles left out: drawn below
+// Its thought bubbles, small to big (centre, radius, ring width; 0 = solid), measured on the artwork.
+struct Bubble { int16_t x, y, r, ring; };
+constexpr Bubble BUBBLES[3] = {{THINK_X + 215, THINK_Y + 43, 4, 0}, {THINK_X + 231, THINK_Y + 30, 9, 5}, {THINK_X + 256, THINK_Y + 14, 13, 5}};
+constexpr int DOTS_X = THINK_X + 209, DOTS_Y = THINK_Y, DOTS_W = 62, DOTS_H = 50;  // what the bubbles cover
 
-inline void draw_working_dots(int frame) {  // 1, 2, 3 white dots, again: "still working" on a 1-bit panel
-  display.fillRect(DOTS_X, DOTS_Y, DOTS_W, DOTS_H, INK);
-  for (int k = 0; k <= frame % 3; k++) display.fillCircle(218 + 22 * k, 303, 3, PAPER);
+inline void draw_working_dots(int frame) {  // 1, 2, 3 thought bubbles, again: "still working" on a 1-bit panel
+  for (int k = 0; k < 3; k++) {
+    const Bubble &b = BUBBLES[k];
+    display.fillCircle(b.x, b.y, b.r, k <= frame % 3 ? INK : PAPER);
+    if (k <= frame % 3 && b.ring) display.fillCircle(b.x, b.y, b.r - b.ring, PAPER);
+  }
 }
 
 inline void draw_working_steps() {
@@ -75,9 +81,9 @@ inline void draw_working_steps() {
 inline void draw_working() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  display.fillCircle(240, 303, 75, INK);  // Badge 150 at 165,228, solid black: its ghost blends into 05c's black badge
+  ui_icon(ICON_AI_THINK, THINK_X, THINK_Y);
   draw_working_dots(2);
-  ui_text(F_X32, TR("Working on it…", "Đang xử lý…"), W / 2, 398, 45, AL_CENTER);  // Figma: ExtraBold 34
+  ui_text(F_X32, TR("Working on it…", "Đang xử lý…"), W / 2, 451, 45, AL_CENTER);  // Figma: ExtraBold 34
   draw_working_steps();
 }
 
