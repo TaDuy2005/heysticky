@@ -25,7 +25,7 @@
 
 HeySticky is personal assistant firmware for the **Seeed reTerminal Sticky** (ESP32-S3, 3.97" e-paper, portrait).
 The screen is a dashboard you read at a glance: the clock and weather, today's to-dos, your notes, a book, your
-Claude and Codex limits, or a 3D print in progress. You add things by holding a button and talking, or from a page on
+Claude, Codex and Gemini limits, or a 3D print in progress. You add things by holding a button and talking, or from a page on
 your phone. Every screen, the phone page and voice input work in **English and Tiếng Việt**, including sentences that
 mix both.
 
@@ -114,7 +114,7 @@ picture, live from Bambu's cloud. Sign in on the phone page; the Sticky keeps a 
 </tr>
 <tr>
 <td><img src="assets/screens/ai-usage.png" alt="AI Usage: Claude limits as rings" width="200"></td>
-<td><b>AI Usage.</b> Your Claude and Codex plan limits as rings: how much of each window is used and when it resets.
+<td><b>AI Usage.</b> Your Claude, Codex and Gemini plan limits as rings: how much of each window is used and when it resets.
 Read by a small helper on your Mac (<a href="#ai-usage-setup">AI Usage setup</a>).</td>
 </tr>
 <tr>
@@ -173,7 +173,7 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Back | DOWN, or swipe left-to-right |
 | Next / previous page (To-do, Notes) | Swipe up / down (pages loop) |
 | Apps page 2 (Home) | On Apps, swipe right-to-left or press UP |
-| Claude / Codex page (AI Usage) | Swipe right-to-left or up / down, or DOWN / UP |
+| Claude / Codex / Gemini page (AI Usage) | Swipe right-to-left or up / down, or DOWN / UP |
 | Scroll a note or SD Files | Swipe, or DOWN = later / UP = earlier |
 | Turn a book page (Reader) | Tap the right / left third, swipe up / down, or DOWN / UP |
 | Reader menu (Contents, Font, Text size, Library) | Tap the middle of the page |
@@ -220,53 +220,66 @@ AI. Any OpenAI-compatible service works. The default is one [OpenRouter](https:/
 
 ## AI Usage setup
 
-AI Usage needs **HeySticky Helper** on a Mac (macOS only for now) with Claude Code and/or Codex signed in. The helper
-is one Python file that runs on macOS's own Python 3 and starts at login.
+AI Usage needs **HeySticky Helper** on a Mac (macOS only) with Claude Code, Codex or Gemini signed in. It's one Python
+file that runs on macOS's own Python 3 and starts at login.
 
-1. Sign in on the Mac if you haven't: run `claude` and type `/login`; for Codex, run `codex login`.
+1. Sign in on the Mac: run `claude` and type `/login`; for Codex, run `codex login`; for Gemini, sign in to the
+   Antigravity CLI (`agy`).
 2. On the Sticky, open **Apps › AI Usage** and plug it into the Mac.
-3. Paste into Terminal (also on the phone page under **Integrations › AI Usage**, with a Copy button):
+3. Run in Terminal (also on the phone page under **Integrations › AI Usage**):
 
    ```bash
    curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh
    ```
 
-4. Tap **Pair** when the Sticky asks "Pair with this Mac?". The rings appear within a minute.
+4. Tap **Pair** on the Sticky. The rings show up within a minute.
 
 > [!NOTE]
 > Use a USB-C **data** cable. Charge-only cables don't work; the helper says so.
 
-**Cable or Wi-Fi.** Readings come over the USB cable by default, so keep the Sticky plugged into the Mac. Turn on
-**Wi-Fi Mode** on the phone page and the Sticky switches by itself: the cable whenever it's plugged into the Mac,
-Wi-Fi when it isn't (on the same network). macOS may ask whether `python3` may accept incoming connections: allow it.
-Office, school and guest networks that stop devices from reaching each other may not work over Wi-Fi; use the cable
-there.
+### Cable mode (default)
 
-**Pair again** after reinstalling the helper, or when the Sticky lost its settings: open **Apps › AI Usage** on the
-Sticky, plug it into the Mac, run the install command again and tap **Pair**. No need to unpair first; **Cancel** keeps
-the old pairing. When a Sticky on the cable doesn't know this Mac, `~/.heysticky/helper.log` says so.
+The Sticky reads from the Mac it's plugged into. Unplugged, it keeps the last reading.
 
-**More than one Mac.** The Sticky keeps up to 3. To add one, tap **Add a Mac** on the phone page (the Sticky opens
-AI Usage), plug it into that Mac, run the install command there and tap **Pair**. On the cable it reads from whichever
-paired Mac it's plugged into. Over Wi-Fi it reads from the Mac picked under **Mac for Wi-Fi Mode** on the phone page. Pairing a 4th Mac replaces the one
-paired longest ago, and the Sticky names it before you tap Pair. Each Mac's helper still serves one Sticky.
+### Wi-Fi Mode
 
-**Remove it** with the same command ending in `| sh -s uninstall`. To keep the helper but forget the Sticky, tap that
-Mac's bin on the phone page.
+Turn it on from the phone page. The Sticky uses the cable when it's plugged into a paired Mac, and Wi-Fi when it isn't.
+The Mac has to be on the same network; office, school and guest networks often block this. If macOS asks whether
+`python3` may accept incoming connections, allow it.
 
-**How it stays private**
+### More Macs, more Stickies
 
-- Pairing runs over the cable only. The helper gives the Sticky a random 256-bit key and its TLS certificate's
+- **Up to 3 Macs per Sticky.** Tap **Add a Mac** on the phone page, plug the Sticky into the new Mac, install the
+  helper there and tap **Pair**. In Wi-Fi Mode, pick the Mac under **Read from**. A 4th Mac replaces the oldest one.
+- **Several Stickies per Mac.** Plug another Sticky in and open **Apps › AI Usage** on it. **Pair with this Mac?**
+  comes up by itself.
+- **Re-pair** after reinstalling the helper or resetting the Sticky works the same way. **Cancel** keeps the old
+  pairing, and the helper asks again 10 minutes later.
+
+### Remove
+
+```bash
+curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh -s uninstall
+```
+
+To unpair just one Mac, tap its bin on the phone page.
+
+### Privacy
+
+- Pairing happens over the cable only. The helper gives the Sticky a random 256-bit key and its TLS certificate's
   fingerprint.
-- Over the cable, each reading is signed with that key (HMAC-SHA256), so the Sticky shows only readings from its own
-  Mac.
-- Over Wi-Fi, the Sticky connects over TLS, checks the certificate, then sends the key; the helper answers nothing
-  without it. Nothing is announced on the network.
+- Cable readings are signed with that key (HMAC-SHA256). Over Wi-Fi, the Sticky connects over TLS, checks the
+  certificate and sends the key; without it, the helper answers nothing. Nothing is announced on the network.
 - Only percentages, reset times, plan names and the Mac's name leave the Mac, never a sign-in token.
 
-**When it can't update.** With the Mac asleep or off, the Sticky keeps the last reading and its "Updated … ago" grows.
-With no reading since it started, it shows "Plug into your Mac" (cable) or "Computer not found" (Wi-Fi). The helper
-logs to `~/.heysticky/helper.log`, and `python3 ~/.heysticky/heysticky_helper.py check` prints what it reads.
+### Troubleshooting
+
+When the Mac is asleep or off, the Sticky keeps the last reading and shows how old it is.
+
+```bash
+tail -f ~/.heysticky/helper.log                  # what the helper is doing
+python3 ~/.heysticky/heysticky_helper.py check   # what it reads right now
+```
 
 ## microSD layout
 
@@ -327,8 +340,15 @@ The AI, report, Bambu and usage tests also need ArduinoJson (installed by the bu
 for t in ai report bambu usage; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
-Fonts and icons are generated: `python3 tools/make_fonts.py` (JetBrains Mono TTFs in `fonts/`) and
-`python3 tools/make_icons.py` (PNGs in `tools/icons/`).
+HeySticky Helper (the stall test needs the helper running on port 8767):
+
+```bash
+/usr/bin/python3 -I tools/helper_multi_test.py
+/usr/bin/python3 -I tools/helper_stall_test.py
+```
+
+Fonts and icons are generated with macOS's Python, which has Pillow: `/usr/bin/python3 tools/make_fonts.py`
+(JetBrains Mono TTFs in `fonts/`) and `/usr/bin/python3 tools/make_icons.py` (PNGs in `tools/icons/`).
 
 ### Releasing an update
 

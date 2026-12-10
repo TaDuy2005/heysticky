@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""HeySticky Helper: reads this Mac's Claude Code, Codex and Gemini plan limits and serves them to one paired Sticky.
+"""HeySticky Helper: reads this Mac's Claude Code, Codex and Gemini plan limits and serves them to paired Stickies.
 
-    heysticky_helper.py pair     # once, over the USB cable: the Sticky shows "Pair with this Mac?" and you tap Pair
+    heysticky_helper.py pair     # over the USB cable: the Sticky shows "Pair with this Mac?" and you tap Pair
     heysticky_helper.py run      # the background service (launchd starts it at login)
     heysticky_helper.py check    # print what it reads now
-    heysticky_helper.py unpair   # forget the Sticky
+    heysticky_helper.py unpair   # forget every Sticky
 
-Links: the USB cable by default. While running, the helper asks the Sticky over the cable every few seconds whether
-it wants a reading, and sends it signed with the pairing key (HMAC-SHA256; the key itself never crosses again).
-With "Read over Wi-Fi" on in the Sticky's Web setup, the Sticky reads over Wi-Fi instead (no fallback between them).
+Links: the USB cable by default. While running, the helper asks each Sticky on the cable every few seconds whether
+it wants a reading, and sends it signed with that Sticky's pairing key (HMAC-SHA256; the key never crosses again).
+Keys are kept per Sticky, by its chip ID. A Sticky that doesn't know this Mac gets a pairing offer by itself once
+AI Usage is open on it, so `pair` is only needed by hand without the service. With Wi-Fi Mode on (the phone page),
+the Sticky reads over Wi-Fi when it isn't plugged into a paired Mac.
 
 Security (ROADMAP "AI Usage"): the key and this helper's certificate fingerprint go to the Sticky over the cable only.
 On Wi-Fi the Sticky connects over TLS, accepts only that certificate, and sends the key; anything without the key
@@ -35,6 +37,7 @@ CLI_TIMEOUT_S = 25
 USAGE_CMD_EVERY_S = 300  # `claude -p /usage` (the fallback) at most this often
 CH343 = (6790, 21971)    # 1A86:55D3, the Sticky's USB-serial chip
 USB_POLL_S = 2           # calibration knob: how often the cable link asks the Sticky whether it wants a reading
+OFFER_AGAIN_S = 600      # calibration knob: after Cancel (or no tap), how long before that Sticky is offered pairing again
 BIN_DIRS = [os.path.join(HOME, ".local/bin"), os.path.join(HOME, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin",
             os.path.join(HOME, ".npm-global/bin"), os.path.join(HOME, ".bun/bin"), os.path.join(HOME, ".volta/bin")]
 
@@ -259,6 +262,41 @@ def save_config(cfg: dict) -> None:
         json.dump(cfg, f)
 
 
+# Keys: {"stickies": {chip ID: key}}. "key" is the single key of helpers before Step 3 (and of Sticky firmware that
+# sends no chip ID); the first Sticky that accepts it over the cable gets it under its chip ID.
+CONFIG_LOCK = threading.Lock()
+
+
+def update_config(change) -> None:
+    with CONFIG_LOCK:
+        save_config(change(load_config()))
+
+
+def all_keys(cfg: dict) -> list[str]:
+    return [k for k in [*cfg.get("stickies", {}).values(), cfg.get("key")] if k]
+
+
+def key_for(cfg: dict, chip: str) -> str | None:
+    return cfg.get("stickies", {}).get(chip) or cfg.get("key")
+
+
+def remember(cfg: dict, chip: str, key: str) -> dict:
+    if chip:
+        cfg.setdefault("stickies", {})[chip] = key
+        if cfg.get("key") == key:
+            cfg.pop("key")
+    else:
+        cfg["key"] = key
+    return cfg
+
+
+def forget(cfg: dict, key: str) -> dict:
+    cfg["stickies"] = {c: k for c, k in cfg.get("stickies", {}).items() if k != key}
+    if cfg.get("key") == key:
+        cfg.pop("key")
+    return cfg
+
+
 def ensure_cert() -> str:
     """A self-signed P-256 certificate for this helper; returns its SHA-256 fingerprint (hex)."""
     if not (os.path.exists(CERT) and os.path.exists(KEY)):
@@ -311,10 +349,11 @@ class Cache:
 class Handler(http.server.BaseHTTPRequestHandler):
     cache = Cache()
 
-    def authorised(self) -> bool:
-        key = load_config().get("key", "")
+    def given(self) -> str:
+        """The key the Sticky sent, if it is one of ours; else ""."""
         given = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-        return bool(key) and hmac.compare_digest(given.encode(), key.encode())
+        ok = [k for k in all_keys(load_config()) if hmac.compare_digest(given.encode(), k.encode())]
+        return given if ok else ""
 
     def reply(self, code: int, body: bytes = b"") -> None:
         self.send_response(code)
@@ -324,18 +363,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path != "/usage" or not self.authorised():
+        if self.path != "/usage" or not self.given():
             return self.reply(404)
         data = self.cache.get()
         self.reply(200 if data else 503, json.dumps(data or {}).encode())
 
     def do_POST(self):
-        if self.path != "/unpair" or not self.authorised():
+        if self.path != "/unpair" or not (key := self.given()):
             return self.reply(404)
-        cfg = load_config()
-        cfg.pop("key", None)
-        save_config(cfg)
-        log("unpaired by the Sticky")
+        update_config(lambda cfg: forget(cfg, key))
+        log("unpaired by a Sticky")
         self.reply(200)
 
     def log_message(self, fmt, *args):  # one line per request, no headers
@@ -365,7 +402,7 @@ def serve() -> None:
     threading.Thread(target=Handler.cache.get, daemon=True).start()  # pre-warm so first open is instant
     threading.Thread(target=usb_loop, args=(Handler.cache,), daemon=True).start()
     srv = Server(("0.0.0.0", PORT), Handler)
-    log(f"serving on port {PORT}" + ("" if load_config().get("key") else " (not paired: run pair)"))
+    log(f"serving on port {PORT}" + ("" if all_keys(load_config()) else " (not paired: open AI Usage on the Sticky, plugged in)"))
     srv.serve_forever()
 
 
@@ -461,13 +498,63 @@ def sign(key: str, text: str) -> str:
     return hmac.new(key.encode(), text.encode(), hashlib.sha256).hexdigest()
 
 
+def hello_chip(line: str) -> str:
+    """The chip ID in "HEYSTICKY HELLO <version> <chip id>"; "" from firmware that sends none."""
+    parts = line.split()
+    return parts[3].lower() if len(parts) > 3 and re.fullmatch(r"[0-9a-fA-F]{12}", parts[3]) else ""
+
+
+def pair_line(key: str) -> str:
+    ip = lan_ip()
+    host = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
+    name = base64.b64encode(mac_name().encode()).decode()
+    return f"HEYSTICKY PAIR {key} {ensure_cert()} {PORT} {host}.local {ip or '-'} {name} {wifi_hw(ip) or '-'}"
+
+
+def offer(p: Port, path: str, chip: str, declined: dict) -> bool:
+    """Offer pairing to a Sticky on the cable that doesn't know this Mac. True: "Pair with this Mac?" is up on it and
+    a thread now owns the port until it is answered (the cable loop skips a port it can't lock)."""
+    who = chip or path
+    if time.time() - declined.get(who, 0) < OFFER_AGAIN_S:
+        return False
+    key = secrets.token_hex(32)
+    p.send(pair_line(key))
+    answer = p.wait("HEYSTICKY ", 2) or ""
+    if answer == "HEYSTICKY NOTOPEN":  # not on AI Usage: nothing shows, ask again on the next round
+        return False
+    if answer:
+        log(f"usb {os.path.basename(path)}: pairing offer refused ({answer})")
+        return False
+    log(f"usb {os.path.basename(path)}: Pair with this Mac? is on the Sticky")
+    threading.Thread(target=offer_wait, args=(p, path, chip, key, declined), daemon=True).start()
+    return True
+
+
+def offer_wait(p: Port, path: str, chip: str, key: str, declined: dict) -> None:
+    try:
+        answer = p.wait("HEYSTICKY ", 90) or ""
+    except (OSError, termios.error):
+        answer = ""
+    finally:
+        p.close()
+    if answer == "HEYSTICKY PAIRED":
+        update_config(lambda cfg: remember(cfg, chip, key))
+        log(f"usb {os.path.basename(path)}: paired")
+    else:
+        declined[chip or path] = time.time()
+        log(f"usb {os.path.basename(path)}: " + ("cancelled" if answer == "HEYSTICKY CANCELLED" else "no answer")
+            + f" on the Sticky; offered again in {OFFER_AGAIN_S // 60} min")
+
+
 def usb_loop(cache: Cache) -> None:
-    """The cable link: every few seconds ask each Sticky on USB whether it wants a reading; send it signed."""
-    unknown = set()  # ports whose Sticky said it doesn't know this Mac: said once each, until it answers again
+    """The cable link: every few seconds ask each Sticky on USB whether it wants a reading; send it signed with that
+    Sticky's key. A Sticky that doesn't know this Mac is offered pairing (it shows only while AI Usage is open)."""
+    chips: dict[str, str] = {}       # port -> chip ID, from firmware that sends one
+    unknown: set[str] = set()        # ports already logged as not knowing this Mac, until they answer again
+    declined: dict[str, float] = {}  # chip ID (or port) -> when its last offer was cancelled or went unanswered
     while True:
         time.sleep(USB_POLL_S)
-        key = load_config().get("key")
-        ports = sticky_ports() if key else []
+        ports = sticky_ports()
         if not ports:
             continue
         ip = lan_ip()
@@ -476,18 +563,33 @@ def usb_loop(cache: Cache) -> None:
             try:
                 p = Port(path)
             except (OSError, termios.error):
-                continue  # busy (a flash, `pair` or a serial monitor that locks it) or just unplugged
+                continue  # busy (a flash, `pair`, an offer waiting for a tap, a serial monitor) or just unplugged
+            held = False
             try:
-                p.send(f"HEYSTICKY WANT? {addr} {sign(key, addr)}")
-                want = p.wait("HEYSTICKY WANT", 2)
-                if want == "HEYSTICKY WANT 0 UNKNOWN":  # our key isn't its key (older firmware just says WANT 0)
+                if path not in chips:
+                    p.send("HEYSTICKY?")
+                    if not (hello := p.wait("HEYSTICKY HELLO", 2)):
+                        continue  # asleep, or busy drawing: next round
+                    if chip := hello_chip(hello):
+                        chips[path] = chip  # firmware without one asks every round, so a flash that adds it is seen
+                chip = chips.get(path, "")
+                cfg = load_config()
+                key, want = key_for(cfg, chip), None
+                if key:
+                    p.send(f"HEYSTICKY WANT? {addr} {sign(key, addr)}")
+                    if not (want := p.wait("HEYSTICKY WANT", 2)):
+                        continue
+                if not key or want == "HEYSTICKY WANT 0 UNKNOWN":  # it doesn't know this Mac (or it was reset)
                     if path not in unknown:
                         unknown.add(path)
-                        log(f"usb {os.path.basename(path)}: this Sticky isn't paired with this Mac. Open AI Usage "
-                            f"on it and run: python3 {os.path.abspath(__file__)} pair")
+                        log(f"usb {os.path.basename(path)}: this Sticky isn't paired with this Mac. "
+                            "Open AI Usage on it to pair.")
+                    held = offer(p, path, chip, declined)
                     continue
-                if want:
-                    unknown.discard(path)
+                unknown.discard(path)
+                if chip and chip not in cfg.get("stickies", {}):  # it took the single key of older helpers: its own
+                    update_config(lambda c: remember(c, chip, key))
+                    log(f"usb {os.path.basename(path)}: key kept for Sticky {chip}")
                 if want == "HEYSTICKY WANT 1" and (data := cache.get()):
                     body = json.dumps(data, separators=(",", ":"))  # ASCII, one line
                     p.send(f"HEYSTICKY USAGE {sign(key, body)} {body}")
@@ -497,14 +599,12 @@ def usb_loop(cache: Cache) -> None:
             except (OSError, termios.error):
                 pass  # unplugged mid-way
             finally:
-                p.close()
+                if not held:
+                    p.close()
 
 
 def pair() -> int:
-    fp = ensure_cert()
     key = secrets.token_hex(32)
-    host = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
-    name = base64.b64encode(mac_name().encode()).decode()
     print("Looking for the Sticky on USB…", flush=True)
     end, said = time.time() + 180, set()
     while time.time() < end:
@@ -525,13 +625,12 @@ def pair() -> int:
                 continue
             try:
                 p.send("HEYSTICKY?")
-                if not p.wait("HEYSTICKY HELLO", 2):
+                if not (hello := p.wait("HEYSTICKY HELLO", 2)):
                     if "open" not in said:
                         said.add("open")
                         print("Found it. On the Sticky, open Apps › AI Usage (it has to be awake).", flush=True)
                     continue
-                ip = lan_ip()
-                p.send(f"HEYSTICKY PAIR {key} {fp} {PORT} {host}.local {ip or '-'} {name} {wifi_hw(ip) or '-'}")
+                p.send(pair_line(key))
                 answer = p.wait("HEYSTICKY ", 2) or ""
                 if answer == "HEYSTICKY NOTOPEN":  # not on AI Usage yet: keep asking until it is
                     if "open" not in said:
@@ -542,9 +641,7 @@ def pair() -> int:
                     print("Tap Pair on the Sticky.", flush=True)
                     answer = p.wait("HEYSTICKY ", 90) or ""
                 if answer == "HEYSTICKY PAIRED":
-                    cfg = load_config()
-                    cfg["key"] = key
-                    save_config(cfg)
+                    update_config(lambda cfg: remember(cfg, hello_chip(hello), key))
                     print("Paired. The Sticky now shows your limits.", flush=True)
                     return 0
                 print("Cancelled on the Sticky." if answer == "HEYSTICKY CANCELLED" else "No answer from the Sticky.", flush=True)
@@ -565,10 +662,8 @@ def main(argv: list[str]) -> int:
     elif cmd == "check":
         print(json.dumps(read_all(), indent=1))
     elif cmd == "unpair":
-        cfg = load_config()
-        cfg.pop("key", None)
-        save_config(cfg)
-        print("Unpaired.")
+        update_config(lambda cfg: {k: v for k, v in cfg.items() if k not in ("key", "stickies")})
+        print("Unpaired from every Sticky.")
     else:
         print(__doc__)
         return 2

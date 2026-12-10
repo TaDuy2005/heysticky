@@ -158,7 +158,10 @@ inline void us_usage_line(const char *line) {
 }
 
 inline void us_serial_line(const char *line) {
-  if (!strcmp(line, "HEYSTICKY?")) { Serial.printf("HEYSTICKY HELLO %s\n", FW_VERSION); return; }
+  if (!strcmp(line, "HEYSTICKY?")) {  // the chip ID lets one Mac's helper keep a key per Sticky
+    Serial.printf("HEYSTICKY HELLO %s %012llx\n", FW_VERSION, (unsigned long long)ESP.getEfuseMac());
+    return;
+  }
   if (!strncmp(line, "HEYSTICKY WANT? ", 16)) return us_want_line(line);
   if (!strncmp(line, "HEYSTICKY USAGE ", 16)) return us_usage_line(line);
   if (strncmp(line, "HEYSTICKY PAIR ", 15)) return;
