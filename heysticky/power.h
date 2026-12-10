@@ -151,10 +151,10 @@ inline void power_sleep() {
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
   const bool stay = editor_screen();
   g_asleep = true;
+  wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) show(SCR_HOME);  // 01b / 01d
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
   touch_power(false);
-  wifi_off();
   setCpuFrequencyMhz(80);
   // Keep these pins as they are while asleep (power hold above all: low = the Sticky turns off on battery).
   for (const int p : {PIN_POWER_HOLD, PIN_CHG_EN, PIN_TP_EN, PIN_BTN_TOP}) gpio_sleep_sel_dis(gpio_num_t(p));

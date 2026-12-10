@@ -112,7 +112,7 @@ inline void home_today(int n) {
 inline void draw_home() {
   display.fillScreen(PAPER);
   g_shown.battery = ui_battery_pct();
-  g_shown.wifi = !g_asleep && WiFi.status() == WL_CONNECTED;
+  g_shown.wifi = ui_online();
   g_shown.plugged = g_plugged;
   ui_status_bar(g_shown.battery);
   const String name = cfg_get("name");
@@ -132,7 +132,8 @@ inline void home_tick() {
   String date;
   const String clock = now_clock(&date);
   if (clock == g_shown.clock && date == g_shown.date && g_wx.at == g_shown.wxAt &&
-      bool(digitalRead(PIN_USB_PRESENT)) == g_shown.plugged) return;  // checked often, acts once a minute (or on plug/unplug)
+      bool(digitalRead(PIN_USB_PRESENT)) == g_shown.plugged && ui_online() == g_shown.wifi)
+    return;  // checked often, acts once a minute (or on plug/unplug, Wi-Fi up/down)
 
   // Asleep: partial updates don't count toward the ghost-clearing full refresh; one full refresh on the hour instead.
   const int sp = clock.indexOf(' ');  // "9:41 AM"; "--:--" has none
@@ -160,7 +161,7 @@ inline void home_tick() {
     part(40, 445, 400, 102);
   }
   const int pct = ui_battery_pct();
-  const bool wifi = !g_asleep && WiFi.status() == WL_CONNECTED;  // asleep: the moon stays, Wi-Fi comes and goes
+  const bool wifi = ui_online();
   if (pct != g_shown.battery || wifi != g_shown.wifi || g_plugged != g_shown.plugged) {
     g_shown.battery = pct; g_shown.wifi = wifi; g_shown.plugged = g_plugged;
     ui_status_bar(pct);

@@ -82,6 +82,7 @@ inline void ui_card_dashed(int x, int y, int w, int h, int r, int stroke) {
 // ---------- status bar (Figma StatusBar, 40 px) ----------
 inline bool g_plugged = false;  // external power present: the status bar shows the bolt (set by ui_battery_pct)
 inline bool g_asleep = false;  // Auto-sleep (power.h): status bar shows the moon
+inline bool ui_online() { return WiFi.status() == WL_CONNECTED; }  // live: asleep the radio is off, so crossed
 inline bool g_webOn = false;  // 04j toggle: hotspot + phone setup page (status bar shows the hotspot icon)
 inline int ui_battery_pct() {
   Battery b;
@@ -105,9 +106,10 @@ inline void ui_status_bar(int pct) {
   const int lx = g_plugged ? bx - 8 - 16 : bx;  // Figma StatusBar Mode=Charging: bolt between Wi-Fi and battery
   if (g_plugged) ui_icon(ICON_BOLT, lx, 5);
   const int wx = lx - 8 - 28;
-  if (g_asleep) ui_icon(ICON_MOON, wx, 6);
-  else ui_icon(WiFi.status() == WL_CONNECTED ? ICON_WIFI : ICON_WIFI_OFF, wx, 6);  // Figma StatusBar Mode=No Wi-Fi
-  if (g_webOn) ui_icon(ICON_HOTSPOT, wx - 8 - 28, 6);  // Figma StatusBar Hotspot=true; left of Wi-Fi's slot even when Wi-Fi is down
+  ui_icon(ui_online() ? ICON_WIFI : ICON_WIFI_OFF, wx, 6);  // Figma StatusBar Mode=No Wi-Fi
+  int ix = wx - 8 - 28;
+  if (g_asleep) { ui_icon(ICON_MOON, ix, 6); ix -= 8 + 28; }  // Mode=Asleep: moon left of Wi-Fi
+  if (g_webOn) ui_icon(ICON_HOTSPOT, ix, 6);  // Figma StatusBar Hotspot=true
 }
 
 inline void ui_page_counter(const String &s) { ui_text(F_R20, s, W / 2, 758, 26, AL_CENTER); }
