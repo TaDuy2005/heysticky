@@ -163,7 +163,8 @@ inline bool us_mac_parse(const char *json, UsMac &m) {  // false (and m empty) f
   return false;
 }
 
-// Cable link (the default), lines from the helper, each signed with HMAC-SHA256 under the pairing key:
+// Cable link (the default). "HEYSTICKY?" gets "HEYSTICKY HELLO <version> <chip id>" (12 hex digits; the helper keeps
+// one key per chip ID). Then lines from the helper, each signed with HMAC-SHA256 under the pairing key:
 //   "HEYSTICKY WANT? <ip> <hw> <sig of "<ip> <hw>">"   every few seconds: does the Sticky want a reading?
 //                                                     ("HEYSTICKY WANT 0 UNKNOWN": not signed with its key)
 //   "HEYSTICKY USAGE <sig of json> <json>"            the reading, after the Sticky said "HEYSTICKY WANT 1";

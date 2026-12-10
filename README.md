@@ -242,14 +242,18 @@ Wi-Fi when it isn't (on the same network). macOS may ask whether `python3` may a
 Office, school and guest networks that stop devices from reaching each other may not work over Wi-Fi; use the cable
 there.
 
-**Pair again** after reinstalling the helper, or when the Sticky lost its settings: open **Apps › AI Usage** on the
-Sticky, plug it into the Mac, run the install command again and tap **Pair**. No need to unpair first; **Cancel** keeps
-the old pairing. When a Sticky on the cable doesn't know this Mac, `~/.heysticky/helper.log` says so.
+**Pair again** after reinstalling the helper, or when the Sticky was reset: plug it into the Mac and open
+**Apps › AI Usage**. **Pair with this Mac?** comes up by itself; tap **Pair**. No need to unpair first; **Cancel** keeps
+the old pairing, and the helper asks again 10 minutes later. `~/.heysticky/helper.log` says when a Sticky on the cable
+doesn't know this Mac.
 
 **More than one Mac.** The Sticky keeps up to 3. To add one, tap **Add a Mac** on the phone page (the Sticky opens
 AI Usage), plug it into that Mac, run the install command there and tap **Pair**. On the cable it reads from whichever
 paired Mac it's plugged into. Over Wi-Fi it reads from the Mac picked under **Mac for Wi-Fi Mode** on the phone page. Pairing a 4th Mac replaces the one
-paired longest ago, and the Sticky names it before you tap Pair. Each Mac's helper still serves one Sticky.
+paired longest ago, and the Sticky names it before you tap Pair.
+
+**More than one Sticky.** One Mac's helper serves several Stickies, each with its own key. Plug another Sticky into
+the Mac and open **Apps › AI Usage** on it: it offers to pair by itself.
 
 **Remove it** with the same command ending in `| sh -s uninstall`. To keep the helper but forget the Sticky, tap that
 Mac's bin on the phone page.
