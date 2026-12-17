@@ -130,8 +130,9 @@ empty.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/settings.png" alt="Settings" width="200"></td>
-<td><b>Settings.</b> Lock rotate, Sound, Language &amp; Font, Software Update, Configuration (city, timezone, °C / °F),
-Auto-sleep, Web setup, Report a bug, About.</td>
+<td><b>Settings.</b> Configuration (city, timezone, °C / °F, Auto-sleep), Lock rotate, Sound, Language &amp; Font,
+Integration (your paired Macs, Add a Mac, Wi-Fi Mode), Web setup, Software Update, Report a bug, About (SD card shows
+whether To-do and Notes are kept on the Sticky or the card, with <b>Move to SD card</b>).</td>
 </tr>
 <tr>
 <td><img src="assets/screens/home-vi.png" alt="Home in Vietnamese" width="200"></td>
