@@ -8,6 +8,7 @@
 
 inline FocusCfg g_fcfg;   // 04p
 inline FocusRun g_run;    // the Focus running now (one at a time); kept in RAM, light sleep keeps it
+inline bool focus_live() { return fr_on(g_run); }  // the list's Focus tab
 
 inline void focus_cfg_load() {
   FocusCfg c;

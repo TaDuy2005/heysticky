@@ -757,6 +757,7 @@ inline void contents_tap(int x, int y) {
 
 inline void todo_tap(int x, int y) {  // the box ticks, the title (or a hold, screens_input) opens 02e
   const int tab = todo_tab_at(x, y);
+  if (tab == 3) { hw_beep(); open_focus(); return; }  // shown while a Focus runs
   if (tab >= 0) {
     if (tab == g_view && g_day < 0) return;
     hw_beep();
@@ -785,10 +786,19 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title (or a hold, sc
   }
   if (g_overdue >= 0 && in(x, y, 40, OVD_Y, 400, 44)) {
     hw_beep();
-    if (x < g_todayX - 8) { open_editor(g_overdue); return; }
+    if (x < g_todayX - 8) { g_jump = 0; g_view = TV_ALL; g_todoPage = 0; g_redraw = true; return; }  // the bar: All, at Overdue
     Task &t = g_tasks[g_overdue];  // Today: the overdue task moves to today, at the same time
     t.due = now_key().substring(0, 10) + t.due.substring(10);
     if (!todo_save()) { nosd(false); return; }
+    g_redraw = true;
+    return;
+  }
+  if (g_view == TV_DAY && g_moreY >= 0 && in(x, y, 40, g_moreY - 4, 400, 40)) {  // +N more: All, at Other
+    hw_beep();
+    g_jump = 4;
+    g_view = TV_ALL;
+    g_day = -1;
+    g_todoPage = 0;
     g_redraw = true;
     return;
   }
@@ -1548,7 +1558,7 @@ inline void screens_loop() {
   }
   if (fr_on(g_run) && focus_tick()) {
     if (g_run.phase == FP_RING) { if (!ai_screen(g_screen)) show(SCR_FRING); }  // buzzing: shown wherever the Sticky is
-    else if (g_screen == SCR_FOCUS) g_redraw = true;
+    else if (g_screen == SCR_FOCUS || (g_screen == SCR_TODO && !fr_on(g_run))) g_redraw = true;  // ended: the list drops its Focus tab
   }
   ring_loop();
   static uint32_t liveAt = 0;
