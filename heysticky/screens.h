@@ -793,9 +793,9 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title (or a hold, sc
     g_redraw = true;
     return;
   }
-  if (g_view == TV_DAY && g_moreY >= 0 && in(x, y, 40, g_moreY - 4, 400, 40)) {  // +N more: All, at Other
+  if (g_view == TV_DAY && g_moreY >= 0 && in(x, y, 40, g_moreY - 4, 400, 40)) {  // +N more: All, at Other or the All day group
     hw_beep();
-    g_jump = 4;
+    g_jump = g_moreGroup;
     g_view = TV_ALL;
     g_day = -1;
     g_todoPage = 0;

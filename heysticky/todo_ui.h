@@ -37,8 +37,10 @@ inline int g_todayX = 360;       // ...and its Today box (moves it to today)
 inline int g_tabX[5], g_tabN = 3;  // tab edges, for taps; a 4th tab (Focus) while one runs
 inline int g_jump = -1;          // 02a: open on this group's page, unfolded (Day's Overdue bar, +N more); -1 = none
 inline int g_moreY = -1;         // 02d: the +N more line, for taps; -1 = none
+inline int g_moreGroup = 4;      // ...and the 02a group it opens (Other, or the All day tasks' group)
 constexpr int TAB_Y = 50, TAB_H = 44;
-constexpr int OVD_Y = 156, RULER_Y = 222, HOUR_PX = 54, SEC_H = 8 * HOUR_PX, RULER_END = RULER_Y + SEC_H, OTHER_Y = 678, WEEK_Y = 198, WEEK_PITCH = 76, ALL_TOP = 190, ALL_BOTTOM = 746;
+constexpr int OVD_Y = 156, RULER_Y = 222, RULER_TOP = 166, RULER_END = 654, OTHER_Y = 678,  // ruler from RULER_Y under the Overdue bar, else RULER_TOP
+              WEEK_Y = 198, WEEK_PITCH = 76, ALL_TOP = 190, ALL_BOTTOM = 746;
 
 inline int focus_week_mins(long mon);  // focus_ui.h
 inline bool focus_live();              // focus_ui.h
@@ -99,7 +101,7 @@ inline String day_title(long n) {  // "Thursday, 18 Dec" / "Thứ Năm, 18/12"
   return String(TR(EN[w], VI[w])) + ", " + d_mon(n);
 }
 
-// The day's tasks: timed ones by time; date-only ones (and, today, the undated ones still open) under Any time.
+// The day's tasks: timed ones by time; date-only ones (All day), then, today, the undated ones still open (Other).
 inline void day_tasks(long day, std::vector<int> &timed, std::vector<int> &any) {
   for (int i = 0; i < int(g_tasks.size()); i++)
     if (g_tasks[i].task && due_day(g_tasks[i]) == day) (due_min(g_tasks[i]) >= 0 ? timed : any).push_back(i);
@@ -120,7 +122,7 @@ inline int day_sec() { return g_daySec >= 0 ? g_daySec : view_day() == today_num
 inline String hour_ampm(int h) { return String((h + 11) % 12 + 1) + (h < 12 ? " AM" : " PM"); }
 
 // 02d: 8 hours of the day on a ruler (12 AM-8 AM, 8 AM-4 PM, 4 PM-12 AM; swipe up / down goes on into the next or last
-// day), the rest under Other. Done / all that day sits right of the date.
+// day), stretched up when there is no Overdue bar; All day below, or Other when there is no All day. Done / all that day sits right of the date.
 inline void draw_day() {
   const long today = today_num(), day = view_day();
   const int nowMin = now_min(), sec = day_sec(), s0 = sec * 480;
@@ -145,22 +147,24 @@ inline void draw_day() {
     }
   }
   // The ruler: a label each hour, AM / PM on the first and last; a tick each half hour.
-  display.fillRect(100, RULER_Y, 3, SEC_H + 1, INK);
+  const int top = g_overdue >= 0 ? RULER_Y : RULER_TOP, span = RULER_END - top;  // 54 px an hour, 61 without the bar
+  auto at_y = [&](int m) { return top + (m - s0) * span / 480; };
+  display.fillRect(100, top, 3, span + 1, INK);
   for (int h = 0; h <= 8; h++) {
-    const int y = RULER_Y + h * HOUR_PX, hr = (s0 / 60 + h) % 24;
+    const int y = at_y(s0 + 60 * h), hr = (s0 / 60 + h) % 24;
     display.fillRect(103, y - 1, 12, 3, INK);
-    if (h < 8) display.fillRect(103, y + HOUR_PX / 2 - 1, 6, 2, INK);
+    if (h < 8) display.fillRect(103, at_y(s0 + 60 * h + 30) - 1, 6, 2, INK);
     ui_text(F_R20, h == 0 || h == 8 ? hour_ampm(hr) : String((hr + 11) % 12 + 1), 88, y - 13, 26, AL_RIGHT);
   }
-  ui_scrollbar(RULER_Y, SEC_H, sec, 1, 3);
+  ui_scrollbar(top, span, sec, 1, 3);
   const bool live = day == today && nowMin >= s0 && nowMin < s0 + 480;
-  const int ny = RULER_Y + (nowMin - s0) * HOUR_PX / 60;
+  const int ny = at_y(nowMin);
   if (live) for (int x = 106; x < 440; x += 10) display.fillRect(x, ny - 1, 6, 2, INK);  // rows below cover it
   int more = 0, prev = -99;
   for (int i : timed) {
     const int m = due_min(g_tasks[i]);
     if (m < s0 || m >= s0 + 480) continue;
-    const int y = RULER_Y + (m - s0) * HOUR_PX / 60, ry = max(y, prev + 36);  // too close to the one above: moved down, linked to its time
+    const int y = at_y(m), ry = max(y, prev + 36);  // too close to the one above: moved down, linked to its time
     if (ry > RULER_END + 8) { more++; continue; }
     prev = ry;
     display.fillRect(103, y - 1, 24, 3, INK);
@@ -176,16 +180,20 @@ inline void draw_day() {
     display.fillRoundRect(30, ny - 13, 68, 26, 4, INK);
     ui_text(F_B20, hm_short(nowMin), 64, ny - 13, 26, AL_CENTER, PAPER, INK);
   }
+  int nd = 0;  // any lists the date-only ones (All day) first, then the undated (Other)
+  while (nd < int(any.size()) && g_tasks[any[nd]].due.length()) nd++;
+  if (nd) any.resize(nd);  // one group only: All day, or Other when there is none
   const int rows = min(2, int(any.size()));
   more += int(any.size()) - rows;
-  if (rows) ui_text(F_B20, TR("Other:", "Khác:"), 40, OTHER_Y + 4, 26);
+  if (rows) ui_text(F_B20, nd ? TR("All day", "Cả ngày") : TR("Other", "Khác"), 40, OTHER_Y + 4, 26);
+  g_moreGroup = !nd ? 4 : day < today ? 0 : day == today ? 1 : day <= monday_of(today) + 6 ? 2 : 3;
   for (int k = 0; k < rows; k++) {
     const int y = OTHER_Y + 38 * k;
     checkbox(136, y + 2, 28, g_tasks[any[k]].done);
     task_title(g_tasks[any[k]], F_B25, 176, y, 264);
     row_hit(y - 3, 38, any[k], 172);
   }
-  g_moreY = more ? OTHER_Y + 38 * rows : -1;  // a tap opens All at Other
+  g_moreY = more ? OTHER_Y + 38 * rows : -1;  // a tap opens All at g_moreGroup
   if (more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, g_moreY + 4, 26);
 }
 
