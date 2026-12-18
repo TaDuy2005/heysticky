@@ -111,7 +111,9 @@ inline void home_today(int n) {  // or the Focus running now
   g_shown.focus = focus_home();
   ui_card(40, 561, 400, 72, 12, 2);
   ui_icon(n > 0 || g_shown.focus.length() ? ICON_CHECKLIST : ICON_CHECK_CIRCLE, 58, 584);
-  ui_text(F_X30, g_shown.focus.length() ? ui_fit(F_X30, g_shown.focus, 296) : n < 0 ? TR("No microSD card", "Không có thẻ SD") : n == 0 ? TR("No tasks today", "Không có việc") : String(n) + TR(n == 1 ? " task today" : " tasks today", " việc hôm nay"), 96, 577, 40);
+  const String &f = g_shown.focus;
+  if (f.length() && ui_width(F_X30, f) > 296) ui_text(F_X25, ui_fit(F_X25, f, 296), 96, 580, 33);  // a long one (Vietnamese) a size smaller
+  else ui_text(F_X30, f.length() ? f : n < 0 ? TR("No microSD card", "Không có thẻ SD") : n == 0 ? TR("No tasks today", "Không có việc") : String(n) + TR(n == 1 ? " task today" : " tasks today", " việc hôm nay"), 96, 577, 40);
   ui_icon(ICON_CHEV, 402, 584);
 }
 

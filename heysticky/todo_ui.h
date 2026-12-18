@@ -385,8 +385,8 @@ inline int date_y() { return row0() + ROW_H; }
 inline int time_y() { return row0() + 2 * ROW_H; }
 inline int created_y() { return row0() + (g_ed.dlOpen ? 3 : 1) * ROW_H; }
 inline int rows_end() { return created_y() + (g_ed.created.length() ? ROW_H : 0); }
-inline bool ed_compact() { return rows_end() > 420; }
 inline int focus_top() { return max(428, rows_end() + 8); }
+inline bool ed_compact() { return focus_top() > 450; }  // the full block no longer fits above Delete / Done
 inline int ed_btn_y() { return ed_compact() ? 714 : 717; }
 inline int ed_btn_h() { return ed_compact() ? 60 : 67; }
 inline void draw_focus_block();  // focus_ui.h

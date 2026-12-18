@@ -241,10 +241,10 @@ inline String focus_home() {
   if (!fr_on(r)) return "";
   if (r.phase == FP_RING) return TR("Countdown done", "Hết giờ đếm ngược");
   const long now = epoch_now();
-  if (r.phase == FP_BREAK) return TR("Break, ", "Nghỉ, ") + dur_hm((fr_left(r, now) + 59) / 60) + TR(" left", " còn lại");
+  if (r.phase == FP_BREAK) return TR("Break ", "Nghỉ ") + dur_hm((fr_left(r, now) + 59) / 60);
   if (r.paused) return focus_mode_name(r.mode) + TR(" paused", " tạm dừng");
   if (r.mode == FM_TIMER) return TR("Timer ", "Bấm giờ ") + dur_hm(fr_elapsed(r, now) / 60);
-  return focus_mode_name(r.mode) + " " + dur_hm((fr_left(r, now) + 59) / 60) + TR(" left", " còn lại");
+  return focus_mode_name(r.mode) + " " + dur_hm((fr_left(r, now) + 59) / 60);  // minutes left
 }
 // ---------- 02e Focus block: the mode switch, Start, Focus settings ----------
 inline FocusMode g_edMode = FM_POMODORO;  // the task's last mode (from the log), or what was tapped
@@ -273,9 +273,11 @@ inline void draw_focus_block() {
   const String go = g_edMode == FM_POMODORO ? TR("Start pomodoro", "Bắt đầu pomodoro") : g_edMode == FM_TIMER ? TR("Start timer", "Bắt đầu bấm giờ") : TR("Start countdown", "Bắt đầu đếm ngược");
   const String how = g_edMode == FM_POMODORO ? String(k.focus) + TR(" min, break ", " phút, nghỉ ") + k.shortBreak
                    : g_edMode == FM_TIMER ? TR("Counts up", "Đếm lên") : dur_label(k.countdown);
-  if (c) {
-    display.fillRoundRect(40, f + 108, 400, 60, 10, INK);
-    ui_text(F_X25, ui_fit(F_X25, go + ", " + how, 380), W / 2, f + 121, 33, AL_CENTER, PAPER, INK);
+  if (c) {  // a smaller dial, a lower Start
+    draw_mini_dial(40, f + 108, 60, mins, String(mins));
+    display.fillRoundRect(112, f + 108, 328, 60, 10, INK);
+    ui_text(F_X25, go, 276, f + 110, 33, AL_CENTER, PAPER, INK);
+    ui_text(F_R20, how, 276, f + 139, 26, AL_CENTER, PAPER, INK);
     return;
   }
   draw_mini_dial(40, f + 124, 72, mins, String(mins));
