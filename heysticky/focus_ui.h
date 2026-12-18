@@ -177,7 +177,12 @@ inline void focus_buttons3(int y, const String &a, const String &b, const String
   g_fbY = y; g_fbX[0] = x; g_fbX[1] = x + sw + gap / 2; g_fbX[2] = x + sw + mw + gap * 3 / 2; g_fbX[3] = x + 2 * sw + mw + 2 * gap;
 }
 
-// Portrait: dial on top, the task and buttons under it. Turned (Figma 02f horizontal): dial left, the rest in a column right of it.
+// Turned, the right column is centred on the dial (y 260): its top for a column h tall.
+constexpr int FOCUS_MID = 260;
+inline int focus_col_top(int h) { return FOCUS_MID - h / 2; }
+inline int title_h(const String &s) { return ui_width(F_X32, s) > 300 ? 74 : 42; }  // ui_title_link in the 300 px column
+
+// Portrait: dial on top, the task and buttons under it. Turned (Figma 02f horizontal): dial left, the rest in a column right of it, centred on it.
 inline void draw_focus() {
   const FocusRun &r = g_run;
   const bool L = landscape();
@@ -185,14 +190,22 @@ inline void draw_focus() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   const bool brk = r.phase == FP_BREAK, up = r.mode == FM_TIMER;
+  const String rest = TR("Stand up, drink water", "Đứng dậy, uống nước");
+  const String back = TR("Back to ", "Quay lại ") + r.task + TR(" at ", " lúc ") + hm_short(min_of_day(r.start + r.len));
+  int t = 52;  // turned: the column's top, so mode, round, task, time and buttons sit centred on the dial
+  if (L) {
+    const int body = brk ? ui_wrap(F_X28, rest, 0, 0, 300, 37, 2, AL_LEFT, false) * 37 + 10 + ui_wrap(F_R20, back, 0, 0, 300, 26, 2, AL_LEFT, false) * 26
+                         : title_h(r.task) + 4 + 33;
+    t = focus_col_top(90 + body + (g_asleep ? 0 : (brk ? 24 : 23) + FB_H));
+  }
   const int tx = L ? 460 : 40;  // text column
-  ui_text(F_B25, brk ? TR("Break", "Nghỉ") : focus_mode_name(r.mode), tx, L ? 60 : 52, 33);
+  ui_text(F_B25, brk ? TR("Break", "Nghỉ") : focus_mode_name(r.mode), tx, t, 33);
   String right;
   if (brk) right = TR("Round ", "Vòng ") + String(r.round) + TR(" of ", "/") + String(g_fcfg.rounds) + TR(" done", " xong");
   else if (r.mode == FM_POMODORO) right = TR("Round ", "Vòng ") + String(r.round) + TR(" of ", "/") + String(g_fcfg.rounds);
   else if (up) right = TR("Counting up", "Đang đếm lên");
   else right = dur_label(r.len);
-  if (L) ui_text(F_R25, right, 460, 96, 33);
+  if (L) ui_text(F_R25, right, 460, t + 36, 33);
   else ui_text(F_R25, right, 440, 52, 33, AL_RIGHT);
   const long el = fr_elapsed(r, now), left = fr_left(r, now);
   int big;
@@ -201,17 +214,15 @@ inline void draw_focus() {
              r.paused ? TR("paused", "tạm dừng") : brk ? TR("min break", "phút nghỉ") : up ? TR("min so far", "phút") : TR("min left", "phút còn"));
   int by = FB_Y;
   if (brk) {
-    const String rest = TR("Stand up, drink water", "Đứng dậy, uống nước");
-    const String back = TR("Back to ", "Quay lại ") + r.task + TR(" at ", " lúc ") + hm_short(min_of_day(r.start + r.len));
     if (L) {
-      const int h = ui_wrap(F_X28, rest, 460, 150, 300, 37, 2) * 37;
-      by = 150 + h + 10 + ui_wrap(F_R20, back, 460, 150 + h + 10, 300, 26, 2) * 26 + 24;
+      const int h = ui_wrap(F_X28, rest, 460, t + 90, 300, 37, 2) * 37;
+      by = t + 90 + h + 10 + ui_wrap(F_R20, back, 460, t + 90 + h + 10, 300, 26, 2) * 26 + 24;
     } else {
       ui_text(F_X28, rest, W / 2, 522, 37, AL_CENTER);
       ui_text(F_R20, ui_fit(F_R20, back, 400), W / 2, 568, 26, AL_CENTER);
     }
   } else {
-    const int ty = L ? 150 : 520;
+    const int ty = L ? t + 90 : 520;
     const int th = L ? ui_title_link(r.task, ty, true, 460, 300, AL_LEFT) : ui_title_link(r.task, ty);
     const String sub = r.paused && el ? TR("Paused", "Tạm dừng") : up ? TR("since ", "từ ") + hm_short(min_of_day(r.start))
                      : TR("until ", "đến ") + hm_short(min_of_day((r.paused ? now : r.start) + r.len - (r.paused ? el : 0)));
@@ -236,15 +247,16 @@ inline void draw_focus_ring() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   const bool L = landscape();
-  ui_text(F_B25, TR("Countdown", "Đếm ngược"), L ? 460 : 40, L ? 60 : 52, 33);
-  if (L) ui_text(F_R25, TR("Buzzing", "Đang kêu"), 460, 96, 33);
+  const int t = L ? focus_col_top(90 + title_h(g_run.task) + 4 + 33 + 23 + FB_H) : 52;  // turned: centred on the dial
+  ui_text(F_B25, TR("Countdown", "Đếm ngược"), L ? 460 : 40, t, 33);
+  if (L) ui_text(F_R25, TR("Buzzing", "Đang kêu"), 460, t + 36, 33);
   else ui_text(F_R25, TR("Buzzing", "Đang kêu"), 440, 52, 33, AL_RIGHT);
   focus_dial(0, false, "0", false, TR("time's up", "hết giờ"));
   const String ended = TR("ended at ", "xong lúc ") + hm_short(min_of_day(g_run.start));
   if (L) {
-    const int th = ui_title_link(g_run.task, 150, true, 460, 300, AL_LEFT);
-    ui_text(F_R25, ended, 460, 154 + th, 33);
-    ui_fill_button(460, 154 + th + 56, 300, FB_H, TR("Stop buzzer", "Tắt chuông"));
+    const int th = ui_title_link(g_run.task, t + 90, true, 460, 300, AL_LEFT);
+    ui_text(F_R25, ended, 460, t + 94 + th, 33);
+    ui_fill_button(460, t + 94 + th + 56, 300, FB_H, TR("Stop buzzer", "Tắt chuông"));
     return;
   }
   const int th = ui_title_link(g_run.task, 520);
