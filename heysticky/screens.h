@@ -442,6 +442,7 @@ inline void nosd(bool notes) {
 inline void open_todo() {
   g_todoPage = 0;
   g_day = -1;
+  g_daySec = -1;
   if (g_tnCard && !g_sdOk && sd_inserted()) draw_sd_loading(false);
   if (tn_up() || todo_retry()) show(SCR_TODO);
   else nosd(false);
@@ -752,13 +753,14 @@ inline void contents_tap(int x, int y) {
 }
 
 
-inline void todo_tap(int x, int y) {  // tap = tick; hold = 02e (screens_input)
+inline void todo_tap(int x, int y) {  // the box ticks, the title (or a hold, screens_input) opens 02e
   const int tab = todo_tab_at(x, y);
   if (tab >= 0) {
     if (tab == g_view && g_day < 0) return;
     hw_beep();
     g_view = TodoView(tab);
     g_day = -1;  // a tab goes back to today
+    g_daySec = -1;
     g_todoPage = 0;
     g_redraw = true;
     return;
@@ -770,11 +772,16 @@ inline void todo_tap(int x, int y) {  // tap = tick; hold = 02e (screens_input)
     if (i < 0 || y >= WD_Y - 8) return;
     hw_beep();
     g_day = monday_of(view_day()) + i;
+    g_daySec = -1;
     g_view = TV_DAY;
     g_redraw = true;
     return;
   }
-  if (g_overdue >= 0 && in(x, y, 40, 190, 400, 44)) {
+  if (all) {
+    const int g = todo_head_at(y);
+    if (g >= 0) { hw_beep(); g_fold[g] = !g_fold[g]; g_redraw = true; return; }
+  }
+  if (g_overdue >= 0 && in(x, y, 40, OVD_Y, 400, 44)) {
     hw_beep();
     if (x < g_todayX - 8) { open_editor(g_overdue); return; }
     Task &t = g_tasks[g_overdue];  // Today: the overdue task moves to today, at the same time
@@ -783,9 +790,11 @@ inline void todo_tap(int x, int y) {  // tap = tick; hold = 02e (screens_input)
     g_redraw = true;
     return;
   }
-  const int idx = todo_row_at(y);
-  if (idx < 0 || x < 40 || x >= 440) return;
+  const RowHit *r = todo_row_at(y);
+  if (!r || x < 40 || x >= 440) return;
+  const int idx = r->idx;
   hw_beep();
+  if (x >= r->cx) { open_editor(idx); return; }  // the title opens it; the box ticks it
   g_tasks[idx].done = !g_tasks[idx].done;
   if (!todo_save()) { nosd(false); return; }
   g_redraw = true;
@@ -1019,7 +1028,14 @@ inline void scroll_by(int &top, int max, int step, int d) {
 }
 inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; false = this screen doesn't scroll
   if (g_screen == SCR_TODO && (g_view == TV_ALL || today_num() < 0)) loop_page(g_todoPage, g_todoPages, d);
-  else if (g_screen == SCR_TODO) { hw_beep(); g_day = view_day() + d * (g_view == TV_WEEK ? 7 : 1); g_redraw = true; }  // Day: next day; Week: next week
+  else if (g_screen == SCR_TODO && g_view == TV_WEEK) { hw_beep(); g_day = view_day() + 7 * d; g_redraw = true; }  // next / last week
+  else if (g_screen == SCR_TODO) {  // Day: the next / earlier 8 hours; nothing past either end
+    const int s = day_sec() + d;
+    if (s < 0 || s > 2) return true;
+    hw_beep();
+    g_daySec = s;
+    g_redraw = true;
+  }
   else if (g_screen == SCR_NOTES) loop_page(g_notesPage, notes_pages(), d);
   else if (g_screen == SCR_NOTE) scroll_by(g_viewTop, g_viewMax, g_viewStep, d);
   else if (g_screen == SCR_FILES) scroll_by(g_filesTop, files_max(), FILES_ROWS - 1, d);
@@ -1448,8 +1464,7 @@ inline void screens_input() {
   if (pressing && !consumed && g_touchHeld && g_screen == SCR_TODO && millis() - t0 >= ROW_HOLD_MS &&
       abs(g_touchX - x0) < 30 && abs(g_touchY - y0) < 30) {  // a slow swipe turns the page instead
     consumed = true;
-    const int idx = todo_row_at(y0);
-    if (idx >= 0) { hw_beep(); open_editor(idx); }
+    if (const RowHit *r = todo_row_at(y0)) { hw_beep(); open_editor(r->idx); }
   }
   if (HwButton b = hw_buttons_poll()) {
     g_lastInput = millis();

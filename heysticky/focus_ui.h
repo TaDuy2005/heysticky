@@ -411,7 +411,7 @@ inline void fs_toggle_row(int y, const String &label, const String &sub, bool on
 
 inline void dur_fields() {
   display.fillRect(40, DF_Y, 400, DF_H + 40, PAPER);
-  static const char *const U[] = {"h", "min", "s"}, *const U_VI[] = {"giờ", "phút", "giây"};
+  static const char *const U[] = {"hours", "minutes", "seconds"}, *const U_VI[] = {"giờ", "phút", "giây"};
   for (int i = 0; i < 3; i++) {
     const bool on = i == g_dur.active;
     if (on) display.fillRoundRect(DF_X[i], DF_Y, DF_W, DF_H, 12, INK);
@@ -437,7 +437,6 @@ inline void draw_focus_settings() {
     return;
   }
   ui_text(F_B25, TR("Length", "Thời lượng"), 40, 204, 33);
-  ui_text(F_R20, TR("Hours, minutes, seconds", "Giờ, phút, giây"), 440, 208, 26, AL_RIGHT);
   dur_fields();
   draw_keypad();
 }
