@@ -26,8 +26,8 @@ inline bool may_sleep() {
   return millis() - last >= g_sleepMin * 60000UL;
 }
 
-// Editors sleep on their own screen (no Home, no moon): light sleep keeps the typing, the top button comes back to it.
-// A book page (07d) sleeps on the page too, with the moon in its status bar.
+// Editors (02e, 02c, 02h, 02j) sleep on their own screen: light sleep keeps the edit, the top button comes back to it,
+// and only their status bar changes (moon). A book page (07d) sleeps on the page too, with the moon in its status bar.
 inline bool editor_screen() {
   return g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME || g_screen == SCR_DISCARD || g_screen == SCR_BOOK;
 }
@@ -149,13 +149,16 @@ inline bool battery_empty() {
 
 // Asleep or awake on Home: already on Home only the status bar changes (moon, crossed Wi-Fi), so a partial
 // refresh of it; from any other screen Home is a screen change (show(): full refresh).
+inline void sleep_bar() {  // moon on or off: a partial refresh of the status bar only
+  ui_status_bar(ui_battery_pct());
+  ui_partial(0, 0, W, 40, g_asleep ? INT_MAX : FULL_EVERY);  // asleep: the hourly full refresh clears ghosts
+}
 inline void sleep_home() {
   if (g_screen != SCR_HOME || g_redraw) { show(SCR_HOME); return; }
   g_shown.battery = ui_battery_pct();
   g_shown.wifi = ui_online();
   g_shown.plugged = g_plugged;
-  ui_status_bar(g_shown.battery);
-  ui_partial(0, 0, W, 40, g_asleep ? INT_MAX : FULL_EVERY);  // asleep: the hourly full refresh clears ghosts
+  sleep_bar();
 }
 
 inline void power_sleep() {
@@ -168,6 +171,7 @@ inline void power_sleep() {
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) sleep_home();  // 01b / 01d
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
+  else if (editor_screen()) sleep_bar();
   touch_power(false);
   setCpuFrequencyMhz(80);
   // Keep these pins as they are while asleep (power hold above all: low = the Sticky turns off on battery).
@@ -207,6 +211,7 @@ inline void power_sleep() {
   g_lastInput = millis();
   if (!stay) sleep_home();
   else if (g_screen == SCR_BOOK) show(SCR_BOOK);  // moon gone
+  else if (editor_screen()) sleep_bar();
 }
 
 inline void power_loop() {
