@@ -14,6 +14,7 @@ struct String : std::string {
   unsigned length() const { return unsigned(size()); }
   String substring(size_t a, size_t b = npos) const { return a >= size() ? "" : String(substr(a, b == npos ? npos : b - a)); }
   int lastIndexOf(const char *s) const { auto p = rfind(s); return p == npos ? -1 : int(p); }
+  int indexOf(char c, size_t from = 0) const { auto p = find(c, from); return p == npos ? -1 : int(p); }
   bool startsWith(const String &s) const { return rfind(s, 0) == 0; }
   bool endsWith(const char *s) const { std::string t(s); return size() >= t.size() && compare(size() - t.size(), t.size(), t) == 0; }
   long toInt() const { return atol(c_str()); }
@@ -27,6 +28,7 @@ inline String operator+(const String &a, const char *b) { return String(static_c
 inline String operator+(const char *a, const String &b) { return String(a + static_cast<const std::string &>(b)); }
 
 #include "todo.h"
+#include "focus.h"
 #include "wrap.h"
 
 int main() {
@@ -118,5 +120,71 @@ int main() {
   assert(type("00") == "0:00 !0");      // 00 refused
   assert(type("10<1") == "11:00");      // backspace from a fresh minute goes back into the hour
   assert(type("1030<5") == "10:35");
+  // Focus (focus.h), in UTC: 2026-12-18 10:00 = T
+  setenv("TZ", "UTC", 1);
+  tzset();
+  const long T = day_num(2026, 12, 18) * 86400L + 10 * 3600;
+  FocusCfg cfg;
+  FocusRun r;
+  fr_begin(r, FM_POMODORO, cfg, "Draft README", "2026-12-10 09:00", T);
+  assert(r.phase == FP_FOCUS && r.len == 25 * 60 && fr_end(r) == T + 1500 && !fr_due(r, T + 1499) && fr_due(r, T + 1500));
+  fr_pause(r, T + 600);
+  assert(fr_left(r, T + 9999) == 900 && fr_end(r) == 0);  // paused: time stands still
+  fr_resume(r, T + 700);
+  assert(fr_left(r, T + 700) == 900 && fr_end(r) == T + 1600);
+  fr_add(r, -5, T + 700); assert(fr_left(r, T + 700) == 600);
+  fr_add(r, -60, T + 700); assert(fr_left(r, T + 700) == 60);  // never below a minute
+  fr_add(r, 5, T + 700); assert(fr_left(r, T + 700) == 360);
+  // a late wake-up: the round ended at T+1060, the break starts there
+  FocusLog l = fr_next(r, cfg, T + 1200);
+  assert(l.kind == 'f' && l.at == "2026-12-18 10:01" && l.mins == 16 && r.phase == FP_BREAK && !r.longBreak && r.start == T + 1060 && r.len == 300);
+  assert(fl_format(l) == "2026-12-18 10:01,16,f,2026-12-10 09:00,Draft README");
+  l = fr_next(r, cfg, T + 1360);  // break over: round 2 waits paused (no Auto-start)
+  assert(l.kind == 'b' && l.mins == 5 && r.phase == FP_FOCUS && r.round == 2 && r.paused == T + 1360 && fr_left(r, T + 5000) == 1500);
+  r.round = 4;
+  fr_resume(r, T + 2000);
+  fr_next(r, cfg, T + 3500);
+  assert(r.phase == FP_BREAK && r.longBreak && r.len == 15 * 60);
+  cfg.autoStart = true;
+  fr_next(r, cfg, T + 4400);
+  assert(r.phase == FP_FOCUS && r.round == 1 && !r.paused);  // after the long break the set starts again
+  fr_begin(r, FM_COUNTDOWN, cfg, "Tea", "", T);
+  l = fr_next(r, cfg, T + 2700);
+  assert(l.kind == 'c' && l.mins == 45 && r.phase == FP_RING && fr_end(r) == 0);
+  fr_begin(r, FM_TIMER, cfg, "Tea", "", T);
+  assert(r.len == 0 && fr_end(r) == 0 && fr_elapsed(r, T + 600) == 600 && fr_log(r, T + 610).mins == 10 && fr_log(r, T + 610).kind == 't');
+  // the log: commas stay in the task's text; bad lines are refused
+  FocusLog p;
+  assert(fl_parse("2026-12-18 08:15,25,f,,Email Sarah, then call\r", p) && p.task == "Email Sarah, then call" && p.created == "" && p.mins == 25);
+  assert(!fl_parse("2026-12-18,25,f,,x", p) && !fl_parse("2026-12-18 08:15,25,z,,x", p) && !fl_parse("garbage", p));
+  std::vector<FocusLog> ls;
+  for (const char *x : {"2026-12-14 09:00,150,t,,a", "2026-12-17 09:00,25,f,c1,a", "2026-12-18 08:15,25,f,c1,a", "2026-12-18 08:40,5,b,c1,a",
+                        "2026-12-18 08:45,25,f,,b", "2026-12-18 09:40,20,b,,b", "2026-12-21 09:00,30,c,,b"}) {
+    assert(fl_parse(x, p));
+    ls.push_back(p);
+  }
+  int wk[7];
+  fl_week(ls, monday_of(ymd_num("2026-12-18")), wk);
+  assert(monday_of(ymd_num("2026-12-18")) == ymd_num("2026-12-14") && wk[0] == 150 && wk[3] == 25 && wk[4] == 50 && wk[6] == 0);
+  const FocusDay d = fl_day(ls, "2026-12-18");
+  assert(d.since == 8 * 60 + 15 && d.focus == 50 && d.breaks == 25 && d.rounds == 2 && d.longest == 25 && d.last == 10 * 60);
+  FocusSum sum;
+  for (const FocusLog &x : ls) if (fl_is(x, "c1", "a")) fl_add(sum, x);
+  assert(sum.rounds == 2 && sum.mins == 50 && sum.last == 'f' && fl_mode(sum.last, FM_TIMER) == FM_POMODORO);
+  assert(fl_is(ls[4], "", "b") && !fl_is(ls[4], "", "a"));  // no created stamp: matched by text
+  assert(dur_hm(45) == "45 min" && dur_hm(112) == "1 h 52" && dur_hm(65) == "1 h 05");
+  // 04p2 hh:mm:ss
+  auto dur = [](long secs, const char *keys) {
+    DurEntry e = dur_entry(secs);
+    std::string bad;
+    for (const char *k = keys; *k; k++) { if (*k == '<') dur_back(e); else if (!dur_digit(e, *k)) bad += *k; }
+    return std::string(e.f[0]) + ":" + std::string(e.f[1]) + ":" + std::string(e.f[2]) + (bad.size() ? " !" + bad : "");
+  };
+  assert(dur(45 * 60, "") == "00:45:00" && dur_secs(dur_entry(5400 + 7)) == 5407);
+  assert(dur(45 * 60, "30") == "00:30:00");   // starts on the minutes
+  assert(dur(45 * 60, "9") == "00:09:00");    // 9 can only start 09
+  assert(dur(45 * 60, "307") == "00:30:07" && dur(45 * 60, "3075") == "00:30:5");  // a full field starts over
+  assert(dur(45 * 60, "<<1") == "1:45:00");  // backspace from the fresh minutes goes into the hours
+  assert(dur(0, "6") == "00:06:00" && dur(0, "16") == "00:16:00");
   puts("todo_test OK");
 }
