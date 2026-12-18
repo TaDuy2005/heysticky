@@ -1,5 +1,5 @@
 // Focus screens (Figma To-do redesign, Version A): 02f Focus (Pomodoro, Timer, Countdown), 02g Break, 02f4 Countdown done,
-// 02t Workday, 04p Focus settings (Pomodoro | Countdown), the Focus block on 02e, the tick dial and the asleep wake box.
+// 02t Workday, 04p Focus settings (Pomodoro | Countdown), the Focus block on 02e and the tick dial.
 // Drawing and hit areas only; screens.h navigates.
 #pragma once
 #include <math.h>
@@ -110,21 +110,6 @@ inline void ui_fill_button(int x, int y, int w, int h, const String &label) {
   ui_text(F_B25, label, x + w / 2, y + (h - 33) / 2, 33, AL_CENTER, PAPER, INK);
 }
 
-// Asleep, where the buttons were: the warning triangle and "Press the top button to wake" in an outlined box.
-inline void ui_wake_box(int x, int y, int w, int h = 56) {
-  ui_card(x, y, w, h, 10, 3);
-  const String s = TR("Press the top button to wake", "Nhấn nút trên để mở");
-  const int tw = ui_width(F_B20, s), gx = x + (w - 24 - 8 - tw) / 2, ty = y + (h - 22) / 2;
-  for (int t = 0; t < 3; t++) {  // outline triangle, 2.5 px
-    display.drawLine(gx + 12, ty + 1 + t, gx + 1 + t, ty + 20, INK);
-    display.drawLine(gx + 12, ty + 1 + t, gx + 23 - t, ty + 20, INK);
-  }
-  display.fillRect(gx + 1, ty + 19, 23, 3, INK);
-  display.fillRect(gx + 11, ty + 8, 3, 6, INK);
-  display.fillRect(gx + 11, ty + 16, 3, 2, INK);
-  ui_text(F_B20, s, gx + 32, y + (h - 26) / 2, 26);
-}
-
 // Centred title, underlined: one line at 32 px, or two at 28 px, then "…" (long titles, Figma "A long" row).
 inline int ui_title_link(const String &s, int y, bool underline = true) {
   std::vector<String> ls = ui_lines(F_X32, s, 400, 1);
@@ -187,7 +172,7 @@ inline void draw_focus() {
                      : TR("until ", "đến ") + hm_short(min_of_day((r.paused ? now : r.start) + r.len - (r.paused ? el : 0)));
     ui_text(F_R25, sub, W / 2, 520 + th + 4, 33, AL_CENTER);
   }
-  if (g_asleep) { ui_wake_box(40, FB_Y + 2, 400); return; }
+  if (g_asleep) return;  // the buttons don't work asleep
   if (brk) {
     ui_fill_button(40, FB_Y, 190, FB_H, TR("Skip break", "Bỏ nghỉ"));
     ui_outline_button(250, FB_Y, 190, FB_H, TR("+5 min", "+5 phút"));
@@ -240,7 +225,6 @@ inline Workday workday_now() {  // today's log, plus the Focus running now
   }
   return w;
 }
-inline int workday_mins() { const Workday w = workday_now(); return w.since < 0 ? -1 : max(0, w.end - w.since); }
 
 inline int focus_week_mins(long mon) {
   focus_week(mon);
@@ -251,7 +235,7 @@ inline int focus_week_mins(long mon) {
   return n;
 }
 
-// The Focus running now, in a line: Home's to-do card, the Workday button. "" when none.
+// The Focus running now, in a line: Home's to-do card. "" when none.
 inline String focus_home() {
   const FocusRun &r = g_run;
   if (!fr_on(r)) return "";
@@ -262,13 +246,6 @@ inline String focus_home() {
   if (r.mode == FM_TIMER) return TR("Timer ", "Bấm giờ ") + dur_hm(fr_elapsed(r, now) / 60);
   return focus_mode_name(r.mode) + " " + dur_hm((fr_left(r, now) + 59) / 60) + TR(" left", " còn lại");
 }
-inline String focus_button() {
-  const String f = focus_home();
-  if (f.length()) return f;
-  const int m = workday_mins();
-  return TR("Workday", "Ngày làm") + (m >= 0 ? " " + dur_hm(m) : String(""));
-}
-
 // ---------- 02e Focus block: the mode switch, Start, Focus settings ----------
 inline FocusMode g_edMode = FM_POMODORO;  // the task's last mode (from the log), or what was tapped
 inline FocusSum g_edSum;                  // the task's rounds and minutes so far

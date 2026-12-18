@@ -33,7 +33,7 @@ inline bool may_sleep() {
 inline bool editor_screen() {
   return g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME || g_screen == SCR_DISCARD || g_screen == SCR_BOOK || g_screen == SCR_FOCUSSET;
 }
-// The to-do lists, a Focus and Workday sleep on their own screen too: buttons give way to the wake box, and what
+// The to-do lists, a Focus and Workday sleep on their own screen too (a Focus without its buttons, which don't work asleep); what
 // changes by itself is redrawn (a partial refresh; a full one on the hour).
 inline void live_sleep_draw() {
   if (!live_changed()) return;
@@ -186,7 +186,7 @@ inline void power_sleep() {
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) sleep_home();  // 01b / 01d
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
-  else if (live) show(g_screen);  // the wake box replaces the buttons
+  else if (live) show(g_screen);  // moon in; a Focus hides its buttons
   else if (editor_screen()) sleep_bar();
   touch_power(false);
   setCpuFrequencyMhz(80);

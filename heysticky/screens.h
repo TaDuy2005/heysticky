@@ -594,7 +594,7 @@ inline bool live_screen() { return g_screen == SCR_TODO || g_screen == SCR_FOCUS
 inline String live_face() {
   if (g_screen == SCR_FOCUS) return focus_face();
   if (g_screen == SCR_WORKDAY) return now_key();
-  if (g_screen == SCR_TODO && g_view != TV_ALL) return now_key().substring(0, 15) + focus_button();  // the now pointer moves every 10 min
+  if (g_screen == SCR_TODO && g_view == TV_DAY) return now_key().substring(0, 15);  // the now pointer moves every 10 min
   return now_key().substring(0, 10);
 }
 inline bool live_changed() {
@@ -766,10 +766,10 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title (or a hold, sc
     return;
   }
   const bool all = g_view == TV_ALL || today_num() < 0;
-  if (!all && in(x, y, 40, WD_Y, 400, WD_H)) { hw_beep(); fr_on(g_run) ? open_focus() : show(SCR_WORKDAY); return; }
+  if (all && stats_hit(x, y)) { hw_beep(); show(SCR_WORKDAY); return; }
   if (g_view == TV_WEEK && !all) {
     const int i = week_row_at(y);
-    if (i < 0 || y >= WD_Y - 8) return;
+    if (i < 0) return;
     hw_beep();
     g_day = monday_of(view_day()) + i;
     g_daySec = -1;
@@ -1029,11 +1029,11 @@ inline void scroll_by(int &top, int max, int step, int d) {
 inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; false = this screen doesn't scroll
   if (g_screen == SCR_TODO && (g_view == TV_ALL || today_num() < 0)) loop_page(g_todoPage, g_todoPages, d);
   else if (g_screen == SCR_TODO && g_view == TV_WEEK) { hw_beep(); g_day = view_day() + 7 * d; g_redraw = true; }  // next / last week
-  else if (g_screen == SCR_TODO) {  // Day: the next / earlier 8 hours; nothing past either end
+  else if (g_screen == SCR_TODO) {  // Day: the next / earlier 8 hours, on into the next / last day
     const int s = day_sec() + d;
-    if (s < 0 || s > 2) return true;
+    g_day = view_day() + (s > 2) - (s < 0);
+    g_daySec = (s + 3) % 3;
     hw_beep();
-    g_daySec = s;
     g_redraw = true;
   }
   else if (g_screen == SCR_NOTES) loop_page(g_notesPage, notes_pages(), d);
