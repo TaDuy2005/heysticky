@@ -43,7 +43,7 @@ inline void live_sleep_draw() {
   if (hourly) hour = t.tm_hour;
   draw_screen();
   if (hourly) ui_full();
-  else ui_partial(0, 0, W, H, INT_MAX);
+  else ui_partial(0, 0, display.width(), display.height(), INT_MAX);
 }
 
 inline void touch_power(bool on) {
@@ -165,7 +165,7 @@ inline bool battery_empty() {
 // refresh of it; from any other screen Home is a screen change (show(): full refresh).
 inline void sleep_bar() {  // moon on or off: a partial refresh of the status bar only
   ui_status_bar(ui_battery_pct());
-  ui_partial(0, 0, W, 40, g_asleep ? INT_MAX : FULL_EVERY);  // asleep: the hourly full refresh clears ghosts
+  ui_partial(0, 0, display.width(), 40, g_asleep ? INT_MAX : FULL_EVERY);  // asleep: the hourly full refresh clears ghosts
 }
 inline void sleep_home() {
   if (g_screen != SCR_HOME || g_redraw) { show(SCR_HOME); return; }

@@ -102,25 +102,31 @@ inline void draw_mini_dial(int x, int y, int size, float mins, const String &lab
 }
 
 // Outlined box with a label, the shape of the Workday button (r10, 3 px).
-inline void ui_outline_button(int x, int y, int w, int h, const String &label, const Font &f = F_B25) {
+// Bold 25, or Bold 20 when the label is too wide for the button (the narrower turned ones).
+inline void ui_button_label(int x, int y, int w, int h, const String &label, uint16_t fg, uint16_t bg) {
+  const bool fits = ui_width(F_B25, label) <= w - 8;
+  ui_text(fits ? F_B25 : F_B20, label, x + w / 2, y + (h - (fits ? 33 : 26)) / 2, fits ? 33 : 26, AL_CENTER, fg, bg);
+}
+inline void ui_outline_button(int x, int y, int w, int h, const String &label) {
   ui_card(x, y, w, h, 10, 3);
-  ui_text(f, label, x + w / 2, y + (h - 33) / 2, 33, AL_CENTER);
+  ui_button_label(x, y, w, h, label, INK, PAPER);
 }
 inline void ui_fill_button(int x, int y, int w, int h, const String &label) {
   display.fillRoundRect(x, y, w, h, 10, INK);
-  ui_text(F_B25, label, x + w / 2, y + (h - 33) / 2, 33, AL_CENTER, PAPER, INK);
+  ui_button_label(x, y, w, h, label, PAPER, INK);
 }
 
-// Centred title, underlined: one line at 32 px, or two at 28 px, then "…" (long titles, Figma "A long" row).
-inline int ui_title_link(const String &s, int y, bool underline = true) {
-  std::vector<String> ls = ui_lines(F_X32, s, 400, 1);
-  const bool two = ui_width(F_X32, s) > 400;
+// Title, underlined: one line at 32 px, or two at 28 px, then "…" (long titles, Figma "A long" row). Centred on x,
+// or from x (turned: the right column).
+inline int ui_title_link(const String &s, int y, bool underline = true, int x = W / 2, int w = 400, Align al = AL_CENTER) {
+  std::vector<String> ls = ui_lines(F_X32, s, w, 1);
+  const bool two = ui_width(F_X32, s) > w;
   const Font &f = two ? F_X28 : F_X32;
-  const int lh = two ? 34 : 42;
-  if (two) ls = ui_lines(F_X28, s, 400, 2);
+  const int lh = two ? (al == AL_LEFT ? 37 : 34) : 42;
+  if (two) ls = ui_lines(F_X28, s, w, 2);
   for (int i = 0; i < int(ls.size()); i++) {
-    ui_text(f, ls[i], W / 2, y + lh * i, lh, AL_CENTER);
-    if (underline) { const int w = ui_width(f, ls[i]); display.fillRect(W / 2 - w / 2, y + lh * i + lh - 5, w, 2, INK); }
+    ui_text(f, ls[i], x, y + lh * i, lh, al);
+    if (underline) { const int tw = ui_width(f, ls[i]); display.fillRect(al == AL_LEFT ? x : x - tw / 2, y + lh * i + lh - 5, tw, 2, INK); }
   }
   return lh * max<int>(ls.size(), 1);
 }
@@ -142,49 +148,81 @@ inline String dur_label(long secs) {  // "45 min", "1 h 30", "45 min 30 s"
   return dur_hm(secs / 60) + (s ? " " + String(s) + TR(" s", " giây") : String(""));
 }
 
-constexpr int FB_Y = 630, FB_H = 60;  // the button row
+constexpr int FB_Y = 630, FB_H = 60;  // the button row (portrait)
+inline int g_fbY = FB_Y, g_fbX[4] = {40, 240, 240, 440};  // the buttons drawn now: top, left, the splits between them, right (focus_tap)
+
+// The dial with the big number and what it counts (portrait across the top, turned on the left).
+inline void focus_dial(float mins, bool dashed, const String &n, bool big, const String &label) {
+  const bool L = landscape();
+  const int dx = 40, dy = L ? 70 : 100, ds = L ? 380 : 400, cx = dx + ds / 2;
+  draw_dial(dx, dy, ds, mins, dashed);
+  if (big) ui_text(F_X64, n, cx, L ? 212 : 252, 84, AL_CENTER);
+  else ui_text(F_X120, n, cx, L ? 178 : 212, 126, AL_CENTER);
+  ui_text(F_R20, label, cx, L ? 302 : 338, 26, AL_CENTER);
+}
+// Two buttons (filled left) or three (-5 | Pause | +5) across the row at y; remembered for taps.
+inline void focus_buttons2(int y, const String &a, const String &b) {
+  const bool L = landscape();
+  const int x = L ? 460 : 40, w = L ? 146 : 194, gap = L ? 8 : 12;
+  ui_fill_button(x, y, w, FB_H, a);
+  ui_outline_button(x + w + gap, y, w, FB_H, b);
+  g_fbY = y; g_fbX[0] = x; g_fbX[1] = g_fbX[2] = x + w + gap / 2; g_fbX[3] = x + 2 * w + gap;
+}
+inline void focus_buttons3(int y, const String &a, const String &b, const String &c) {
+  const bool L = landscape();
+  const int x = L ? 460 : 40, sw = L ? 84 : 100, mw = L ? 116 : 180, gap = L ? 8 : 10;
+  ui_outline_button(x, y, sw, FB_H, a);
+  ui_fill_button(x + sw + gap, y, mw, FB_H, b);
+  ui_outline_button(x + sw + mw + 2 * gap, y, sw, FB_H, c);
+  g_fbY = y; g_fbX[0] = x; g_fbX[1] = x + sw + gap / 2; g_fbX[2] = x + sw + mw + gap * 3 / 2; g_fbX[3] = x + 2 * sw + mw + 2 * gap;
+}
+
+// Portrait: dial on top, the task and buttons under it. Turned (Figma 02f horizontal): dial left, the rest in a column right of it.
 inline void draw_focus() {
   const FocusRun &r = g_run;
+  const bool L = landscape();
   const long now = epoch_now();
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   const bool brk = r.phase == FP_BREAK, up = r.mode == FM_TIMER;
-  ui_text(F_B25, brk ? TR("Break", "Nghỉ") : focus_mode_name(r.mode), 40, 52, 33);
+  const int tx = L ? 460 : 40;  // text column
+  ui_text(F_B25, brk ? TR("Break", "Nghỉ") : focus_mode_name(r.mode), tx, L ? 60 : 52, 33);
   String right;
   if (brk) right = TR("Round ", "Vòng ") + String(r.round) + TR(" of ", "/") + String(g_fcfg.rounds) + TR(" done", " xong");
   else if (r.mode == FM_POMODORO) right = TR("Round ", "Vòng ") + String(r.round) + TR(" of ", "/") + String(g_fcfg.rounds);
   else if (up) right = TR("Counting up", "Đang đếm lên");
   else right = dur_label(r.len);
-  ui_text(F_R25, right, 440, 52, 33, AL_RIGHT);
+  if (L) ui_text(F_R25, right, 460, 96, 33);
+  else ui_text(F_R25, right, 440, 52, 33, AL_RIGHT);
   const long el = fr_elapsed(r, now), left = fr_left(r, now);
-  draw_dial(40, 100, 400, up ? el / 60.f : (left + 59) / 60, brk);
   int big;
   const String n = focus_big(up ? el : left, up, big);
-  if (big) ui_text(F_X64, n, W / 2, 252, 84, AL_CENTER);
-  else ui_text(F_X120, n, W / 2, 212, 126, AL_CENTER);
-  ui_text(F_R20, r.paused ? TR("paused", "tạm dừng") : brk ? TR("min break", "phút nghỉ") : up ? TR("min so far", "phút") : TR("min left", "phút còn"), W / 2, 338, 26, AL_CENTER);
+  focus_dial(up ? el / 60.f : (left + 59) / 60, brk, n, big,
+             r.paused ? TR("paused", "tạm dừng") : brk ? TR("min break", "phút nghỉ") : up ? TR("min so far", "phút") : TR("min left", "phút còn"));
+  int by = FB_Y;
   if (brk) {
-    ui_text(F_X28, TR("Stand up, drink water", "Đứng dậy, uống nước"), W / 2, 522, 37, AL_CENTER);
+    const String rest = TR("Stand up, drink water", "Đứng dậy, uống nước");
     const String back = TR("Back to ", "Quay lại ") + r.task + TR(" at ", " lúc ") + hm_short(min_of_day(r.start + r.len));
-    ui_text(F_R20, ui_fit(F_R20, back, 400), W / 2, 568, 26, AL_CENTER);
+    if (L) {
+      const int h = ui_wrap(F_X28, rest, 460, 150, 300, 37, 2) * 37;
+      by = 150 + h + 10 + ui_wrap(F_R20, back, 460, 150 + h + 10, 300, 26, 2) * 26 + 24;
+    } else {
+      ui_text(F_X28, rest, W / 2, 522, 37, AL_CENTER);
+      ui_text(F_R20, ui_fit(F_R20, back, 400), W / 2, 568, 26, AL_CENTER);
+    }
   } else {
-    const int th = ui_title_link(r.task, 520);
+    const int ty = L ? 150 : 520;
+    const int th = L ? ui_title_link(r.task, ty, true, 460, 300, AL_LEFT) : ui_title_link(r.task, ty);
     const String sub = r.paused && el ? TR("Paused", "Tạm dừng") : up ? TR("since ", "từ ") + hm_short(min_of_day(r.start))
                      : TR("until ", "đến ") + hm_short(min_of_day((r.paused ? now : r.start) + r.len - (r.paused ? el : 0)));
-    ui_text(F_R25, sub, W / 2, 520 + th + 4, 33, AL_CENTER);
+    if (L) { ui_text(F_R25, sub, 460, ty + th + 4, 33); by = ty + th + 4 + 33 + 23; }
+    else ui_text(F_R25, sub, W / 2, ty + th + 4, 33, AL_CENTER);
   }
   if (g_asleep) return;  // the buttons don't work asleep
-  if (brk) {
-    ui_fill_button(40, FB_Y, 190, FB_H, TR("Skip break", "Bỏ nghỉ"));
-    ui_outline_button(250, FB_Y, 190, FB_H, TR("+5 min", "+5 phút"));
-  } else if (up) {
-    ui_fill_button(40, FB_Y, 194, FB_H, r.paused ? TR("Resume", "Tiếp tục") : TR("Pause", "Tạm dừng"));
-    ui_outline_button(246, FB_Y, 194, FB_H, TR("Stop", "Dừng"));
-  } else {
-    ui_outline_button(40, FB_Y, 100, FB_H, r.paused ? TR("Stop", "Dừng") : "-5");  // paused: -5 turns into Stop
-    ui_fill_button(150, FB_Y, 180, FB_H, !r.paused ? TR("Pause", "Tạm dừng") : el ? TR("Resume", "Tiếp tục") : TR("Start", "Bắt đầu"));
-    ui_outline_button(340, FB_Y, 100, FB_H, "+5");
-  }
+  if (brk) focus_buttons2(by, TR("Skip break", "Bỏ nghỉ"), TR("+5 min", "+5 phút"));
+  else if (up) focus_buttons2(by, r.paused ? TR("Resume", "Tiếp tục") : TR("Pause", "Tạm dừng"), TR("Stop", "Dừng"));
+  else focus_buttons3(by, r.paused ? TR("Stop", "Dừng") : "-5",  // paused: -5 turns into Stop
+                      !r.paused ? TR("Pause", "Tạm dừng") : el ? TR("Resume", "Tiếp tục") : TR("Start", "Bắt đầu"), "+5");
 }
 
 // What the Focus screen shows that changes with time: a redraw when it does.
@@ -197,13 +235,20 @@ inline String focus_face() {
 inline void draw_focus_ring() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  ui_text(F_B25, TR("Countdown", "Đếm ngược"), 40, 52, 33);
-  ui_text(F_R25, TR("Buzzing", "Đang kêu"), 440, 52, 33, AL_RIGHT);
-  draw_dial(40, 100, 400, 0, false);
-  ui_text(F_X120, "0", W / 2, 212, 126, AL_CENTER);
-  ui_text(F_R20, TR("time's up", "hết giờ"), W / 2, 338, 26, AL_CENTER);
+  const bool L = landscape();
+  ui_text(F_B25, TR("Countdown", "Đếm ngược"), L ? 460 : 40, L ? 60 : 52, 33);
+  if (L) ui_text(F_R25, TR("Buzzing", "Đang kêu"), 460, 96, 33);
+  else ui_text(F_R25, TR("Buzzing", "Đang kêu"), 440, 52, 33, AL_RIGHT);
+  focus_dial(0, false, "0", false, TR("time's up", "hết giờ"));
+  const String ended = TR("ended at ", "xong lúc ") + hm_short(min_of_day(g_run.start));
+  if (L) {
+    const int th = ui_title_link(g_run.task, 150, true, 460, 300, AL_LEFT);
+    ui_text(F_R25, ended, 460, 154 + th, 33);
+    ui_fill_button(460, 154 + th + 56, 300, FB_H, TR("Stop buzzer", "Tắt chuông"));
+    return;
+  }
   const int th = ui_title_link(g_run.task, 520);
-  ui_text(F_R25, TR("ended at ", "xong lúc ") + hm_short(min_of_day(g_run.start)), W / 2, 520 + th + 4, 33, AL_CENTER);
+  ui_text(F_R25, ended, W / 2, 520 + th + 4, 33, AL_CENTER);
   ui_fill_button(40, FB_Y, 400, FB_H, TR("Stop buzzer", "Tắt chuông"));
 }
 
@@ -251,22 +296,32 @@ inline String focus_home() {
 inline FocusMode g_edMode = FM_POMODORO;  // the task's last mode (from the log), or what was tapped
 inline FocusSum g_edSum;                  // the task's rounds and minutes so far
 
-inline void draw_focus_block() {
+// Where the block sits: under the rows (portrait; compact when pushed low), or the right column on its long edge.
+struct FbGeo { int x, w, f, sy, sh, dy, rule; bool c; };  // left, width, top, switch, its height, dial / Start, rule over Focus settings
+inline FbGeo fb_geo() {
+  if (landscape()) return {420, 340, 96, 150, 48, 212, 300, false};
   const int f = focus_top();
   const bool c = ed_compact();
+  return {40, 400, f, f + (c ? 48 : 56), c ? 48 : 52, f + (c ? 108 : 124), f + 212, c};
+}
+
+inline void draw_focus_block() {
+  const FbGeo g = fb_geo();
+  const int f = g.f, x = g.x, w = g.w, r = x + w;
+  const bool c = g.c;
   const FocusCfg &k = g_fcfg;
-  display.fillRect(40, f, 400, 3, INK);
-  ui_text(F_B25, TR("Focus", "Tập trung"), 40, f + (c ? 10 : 14), 33);
+  if (!landscape()) display.fillRect(x, f, w, 3, INK);  // turned, the block has its own column
+  ui_text(F_B25, TR("Focus", "Tập trung"), x, f + (c ? 10 : 14), 33);
   const String sum = g_edSum.rounds ? String(g_edSum.rounds) + TR(" rounds, ", " vòng, ") + dur_hm(g_edSum.mins) : g_edSum.mins ? dur_hm(g_edSum.mins) : String("");
   if (c) {  // Focus settings moves up to the heading
-    ui_text(F_R20, TR("Settings", "Cài đặt"), 406, f + 14, 26, AL_RIGHT);
-    ui_icon(ICON_CHEV, 414, f + 12);
-  } else ui_text(F_R20, sum, 440, f + 18, 26, AL_RIGHT);
-  const int sy = f + (c ? 48 : 56), sh = c ? 48 : 52;
-  ui_card(40, sy, 400, sh, 10, 3);
+    ui_text(F_R20, TR("Settings", "Cài đặt"), r - 34, f + 14, 26, AL_RIGHT);
+    ui_icon(ICON_CHEV, r - 26, f + 12);
+  } else ui_text(F_R20, sum, r, f + 18, 26, AL_RIGHT);
+  const int sy = g.sy, sh = g.sh;
+  ui_card(x, sy, w, sh, 10, 3);
   static const char *const EN[] = {"Pomodoro", "Timer", "Countdown"}, *const VI[] = {"Pomodoro", "Bấm giờ", "Đếm ngược"};
   for (int i = 0; i < 3; i++) {
-    const int x0 = 44 + i * 392 / 3, x1 = 44 + (i + 1) * 392 / 3;
+    const int x0 = x + 4 + i * (w - 8) / 3, x1 = x + 4 + (i + 1) * (w - 8) / 3;
     if (i == g_edMode) display.fillRoundRect(x0, sy + 4, x1 - x0, sh - 8, 7, INK);
     ui_text(F_B20, TR(EN[i], VI[i]), (x0 + x1) / 2, sy + (sh - 26) / 2, 26, AL_CENTER, i == g_edMode ? PAPER : INK, i == g_edMode ? INK : PAPER);
   }
@@ -274,30 +329,24 @@ inline void draw_focus_block() {
   const String go = g_edMode == FM_POMODORO ? TR("Start pomodoro", "Bắt đầu pomodoro") : g_edMode == FM_TIMER ? TR("Start timer", "Bắt đầu bấm giờ") : TR("Start countdown", "Bắt đầu đếm ngược");
   const String how = g_edMode == FM_POMODORO ? String(k.focus) + TR(" min, break ", " phút, nghỉ ") + k.shortBreak
                    : g_edMode == FM_TIMER ? TR("Counts up", "Đếm lên") : dur_label(k.countdown);
-  if (c) {  // a smaller dial, a lower Start
-    draw_mini_dial(40, f + 108, 60, mins, String(mins));
-    display.fillRoundRect(112, f + 108, 328, 60, 10, INK);
-    ui_text(F_X25, go, 276, f + 110, 33, AL_CENTER, PAPER, INK);
-    ui_text(F_R20, how, 276, f + 139, 26, AL_CENTER, PAPER, INK);
-    return;
-  }
-  draw_mini_dial(40, f + 124, 72, mins, String(mins));
-  display.fillRoundRect(128, f + 124, 312, 72, 10, INK);
-  ui_text(F_X25, go, 284, f + 130, 33, AL_CENTER, PAPER, INK);
-  ui_text(F_R20, how, 284, f + 165, 26, AL_CENTER, PAPER, INK);
-  display.fillRect(40, f + 212, 400, 2, INK);
-  ui_text(F_R25, TR("Focus settings", "Cài đặt tập trung"), 40, f + 226, 33);
-  ui_icon(ICON_CHEV, 414, f + 229);
+  const int ds = c ? 60 : 72, bx = x + ds + (c ? 12 : 16), bw = r - bx, cx = bx + bw / 2;  // mini dial, then Start
+  draw_mini_dial(x, g.dy, ds, mins, String(mins));
+  display.fillRoundRect(bx, g.dy, bw, ds, 10, INK);
+  ui_text(F_X25, ui_fit(F_X25, go, bw - 8), cx, g.dy + (c ? 2 : 6), 33, AL_CENTER, PAPER, INK);
+  ui_text(F_R20, how, cx, g.dy + (c ? 31 : 41), 26, AL_CENTER, PAPER, INK);
+  if (c) return;
+  display.fillRect(x, g.rule, w, 2, INK);
+  ui_text(F_R25, TR("Focus settings", "Cài đặt tập trung"), x, g.rule + 14, 33);
+  ui_icon(ICON_CHEV, r - 26, g.rule + 17);
 }
 
 // 0 mode switch (mode in m), 1 Start, 2 Focus settings, -1 none.
 inline int focus_block_hit(int x, int y, FocusMode &m) {
-  const int f = focus_top();
-  const bool c = ed_compact();
-  const int sy = f + (c ? 48 : 56), sh = c ? 48 : 52;
-  if (y >= sy && y < sy + sh && x >= 40 && x < 440) { m = FocusMode(min((x - 40) * 3 / 400, 2)); return 0; }
-  if (c ? (y >= f + 108 && y < f + 168 && x >= 40 && x < 440) : (y >= f + 124 && y < f + 196 && x >= 40 && x < 440)) return 1;
-  if (c ? (y >= f && y < f + 44 && x >= 280) : (y >= f + 214 && y < f + 270 && x >= 40 && x < 440)) return 2;
+  const FbGeo g = fb_geo();
+  if (x < g.x || x >= g.x + g.w) return -1;
+  if (y >= g.sy && y < g.sy + g.sh) { m = FocusMode(min((x - g.x) * 3 / g.w, 2)); return 0; }
+  if (y >= g.dy && y < g.dy + (g.c ? 60 : 72)) return 1;
+  if (g.c ? (y >= g.f && y < g.f + 44 && x >= g.x + 240) : (y >= g.rule + 2 && y < g.rule + 58)) return 2;
   return -1;
 }
 
@@ -305,27 +354,32 @@ inline void draw_workday(const std::vector<Task> &ts) {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   const Workday w = workday_now();
+  const bool L = landscape();  // turned (Figma 02t horizontal): the day on the left, today so far and the week on the right
+  const int lw = L ? 340 : 400, lr = 40 + lw, lc = 40 + lw / 2;  // left part: width, right edge, centre
   const int span = w.since < 0 ? 0 : max(1, w.end - w.since);
   ui_text(F_B25, TR("Workday", "Ngày làm"), 40, 52, 33);
-  if (w.since >= 0) ui_text(F_R25, TR("since ", "từ ") + hm12(w.since), 440, 52, 33, AL_RIGHT);
+  if (w.since >= 0) ui_text(F_R25, TR("since ", "từ ") + hm12(w.since), lr, 52, 33, AL_RIGHT);
   const int h = w.since < 0 ? 0 : span;
-  ui_text(F_X120, String(h / 60) + ":" + (h % 60 < 10 ? "0" : "") + String(h % 60), W / 2, 96, 126, AL_CENTER);
-  ui_text(F_R20, TR("hours and minutes", "giờ và phút"), W / 2, 224, 26, AL_CENTER);
-  ui_card(40, 272, 400, 44, 6, 3);
+  ui_text(F_X120, String(h / 60) + ":" + (h % 60 < 10 ? "0" : "") + String(h % 60), lc, 96, 126, AL_CENTER);
+  ui_text(F_R20, TR("hours and minutes", "giờ và phút"), lc, L ? 222 : 224, 26, AL_CENTER);
+  const int barY = L ? 270 : 272;
+  ui_card(40, barY, lw, 44, 6, 3);
   if (w.since >= 0) {
-    auto block = [&](int s, int m) { const int x = 40 + (s - w.since) * 400 / span, bw = max(2, m * 400 / span); display.fillRect(x, 272, min(bw, 440 - x), 44, INK); };
+    auto block = [&](int s, int m) { const int x = 40 + (s - w.since) * lw / span, bw = max(2, m * lw / span); display.fillRect(x, barY, min(bw, lr - x), 44, INK); };
     const String day = now_key().substring(0, 10);
     for (const FocusLog &l : g_flWeek) if (fl_focus(l) && l.at.startsWith(day)) block(fl_min(l.at), l.mins);
     if (g_run.phase == FP_FOCUS) block(min_of_day(g_run.start), fr_elapsed(g_run, epoch_now()) / 60);
-    ui_text(F_R20, hm_short(w.since), 40, 322, 26);
-    ui_text(F_R20, hm_short(w.end), 440, 322, 26, AL_RIGHT);
+    ui_text(F_R20, hm_short(w.since), 40, barY + 50, 26);
+    ui_text(F_R20, hm_short(w.end), lr, barY + 50, 26, AL_RIGHT);
   }
-  display.fillRect(40, 366, 20, 20, INK);
-  ui_text(F_R20, TR("Focus ", "Tập trung ") + dur_hm(w.focus), 70, 363, 26);
-  ui_card(240, 366, 20, 20, 0, 3);
-  ui_text(F_R20, TR("Breaks ", "Nghỉ ") + dur_hm(w.breaks), 270, 363, 26);
-  ui_text(F_B25, TR("Today so far", "Hôm nay"), 40, 416, 33);
-  display.fillRect(40, 454, 400, 3, INK);
+  const int ky = L ? 363 : 366, bx = L ? 226 : 240;  // the key: Focus, Breaks
+  display.fillRect(40, ky, 20, 20, INK);
+  ui_text(F_R20, TR("Focus ", "Tập trung ") + dur_hm(w.focus), L ? 68 : 70, ky - 3, 26);
+  ui_card(bx, ky, 20, 20, 0, 3);
+  ui_text(F_R20, TR("Breaks ", "Nghỉ ") + dur_hm(w.breaks), bx + (L ? 28 : 30), ky - 3, 26);
+  const int rx = L ? 440 : 40, rr = L ? 760 : 440, ry = L ? -364 : 0;  // right part: left, right, shift up
+  ui_text(F_B25, TR("Today so far", "Hôm nay"), rx, 416 + ry, 33);
+  display.fillRect(rx, 454 + ry, rr - rx, 3, INK);
   const String now = now_key(), today = now.substring(0, 10);
   int done = 0, all = 0;
   for (const Task &t : ts) if (t.task && t.due.startsWith(today) && today.length()) { all++; done += t.done; }
@@ -333,10 +387,10 @@ inline void draw_workday(const std::vector<Task> &ts) {
                              {TR("Focus rounds", "Vòng tập trung"), String(w.rounds)},
                              {TR("Longest focus", "Lâu nhất"), dur_hm(w.longest)}};
   for (int i = 0; i < 3; i++) {
-    ui_text(F_R25, rows[i][0], 40, 466 + 40 * i, 33);
-    ui_text(F_B25, rows[i][1], 440, 466 + 40 * i, 33, AL_RIGHT);
+    ui_text(F_R25, rows[i][0], rx, (L ? 100 : 466) + 40 * i, 33);
+    ui_text(F_B25, rows[i][1], rr, (L ? 100 : 466) + 40 * i, 33, AL_RIGHT);
   }
-  ui_text(F_B25, TR("Focus this week", "Tập trung tuần này"), 40, 598, 33);
+  ui_text(F_B25, TR("Focus this week", "Tập trung tuần này"), rx, L ? 232 : 598, 33);
   int wk[7];
   const long day = now.length() ? ymd_num(now) : 0, mon = monday_of(day);
   focus_week(mon);
@@ -345,12 +399,13 @@ inline void draw_workday(const std::vector<Task> &ts) {
   int top = 1;
   for (int v : wk) top = max(top, v);
   static const char *const WK[] = {"M", "T", "W", "T", "F", "S", "S"}, *const WK_VI[] = {"2", "3", "4", "5", "6", "7", "CN"};
+  const int base = L ? 420 : 736, tall = L ? 120 : 100, bw = L ? 28 : 36;  // bars: bottom, tallest, width
   for (int i = 0; i < 7; i++) {
-    const int cx = 69 + 57 * i, bh = wk[i] * 100 / top;
-    if (wk[i]) display.fillRect(cx - 18, 736 - max(bh, 3), 36, max(bh, 3), INK);
-    else display.fillRect(cx - 18, 733, 36, 3, INK);
-    ui_text(day - mon == i ? F_B20 : F_R20, TR(WK[i], WK_VI[i]), cx, 744, 26, AL_CENTER);
-    if (day - mon == i && wk[i]) ui_text(F_B20, String(wk[i]), cx, 736 - max(bh, 3) - 30, 26, AL_CENTER);
+    const int cx = L ? 463 + i * 274 / 6 : 69 + 57 * i, bh = wk[i] * tall / top;
+    if (wk[i]) display.fillRect(cx - bw / 2, base - max(bh, 3), bw, max(bh, 3), INK);
+    else display.fillRect(cx - bw / 2, base - 3, bw, 3, INK);
+    ui_text(day - mon == i ? F_B20 : F_R20, TR(WK[i], WK_VI[i]), cx, base + 8, 26, AL_CENTER);
+    if (day - mon == i && wk[i]) ui_text(F_B20, String(wk[i]), cx, base - max(bh, 3) - 30, 26, AL_CENTER);
   }
 }
 

@@ -112,6 +112,8 @@ inline void ui_status_bar(int pct) {
   if (g_webOn) ui_icon(ICON_HOTSPOT, ix, 6);  // Figma StatusBar Hotspot=true
 }
 
+inline bool landscape() { return display.width() > display.height(); }  // turned on its long edge (800 x 480)
+
 inline void ui_page_counter(const String &s) { ui_text(F_R20, s, W / 2, 758, 26, AL_CENTER); }
 
 // Figma TopBar: title left, small action right (Cancel, Clear, "4 left"), 3 px rule under it.
@@ -163,10 +165,10 @@ inline int ui_step(int n, const String &s, int x, int y, int w, const Font &f, i
 }
 
 // Scrollbar on the right edge (Figma 03c / 04k): 1 px track, 5 px thumb sized and placed by the part in view.
-inline void ui_scrollbar(int y, int h, int top, int shown, int n) {
+inline void ui_scrollbar(int y, int h, int top, int shown, int n, int x = 455) {
   const int bh = max(24, h * shown / n);
-  display.fillRect(455, y, 1, h, INK);
-  display.fillRect(453, y + (h - bh) * top / max(1, n - shown), 5, bh, INK);
+  display.fillRect(x, y, 1, h, INK);
+  display.fillRect(x - 2, y + (h - bh) * top / max(1, n - shown), 5, bh, INK);
 }
 
 // Figma Toggle (68x38): On = black pill, white knob right; Off = outline, black knob left.
