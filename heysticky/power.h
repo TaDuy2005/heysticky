@@ -1,6 +1,7 @@
 // TASK-11 Power. Auto-sleep (04l): idle -> Home with the moon (01b/01d), then light sleep.
 // Asleep: Wi-Fi and touch off, CPU at 80 MHz; a timer wakes it each minute for the clock and every
-// hour Wi-Fi comes on for weather + NTP; each wake re-reads the RTC (light sleep's clock drifts). Only the top button wakes it fully, to Home.
+// hour Wi-Fi comes on for weather + NTP; each wake re-reads the RTC (light sleep's clock drifts). Only the top button wakes it fully, to Home
+// (a running Focus also wakes on its round's end; a countdown that runs out wakes it to buzz).
 #pragma once
 #include <esp_sleep.h>
 #include <driver/gpio.h>
@@ -16,6 +17,7 @@ constexpr uint32_t WEB_IDLE_MS = 5UL * 60 * 1000;  // Web setup turns off after 
 inline bool may_sleep() {
   if (!g_sleepMin || g_webOn || g_ota == OTA_CHECKING || g_ota == OTA_INSTALLING) return false;
   if (g_screen == SCR_LISTEN || g_screen == SCR_WORKING) return false;  // they end by themselves
+  if (g_ringAt) return false;  // 02f4 buzzes its minute out first
   if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_BBLIST) return false;  // Bambu Lab stays live (09a warns on battery)
   if (g_screen == SCR_USPAIR || g_screen == SCR_USCONFIRM) return false;  // asleep, the Sticky can't hear the helper on USB
   // AI Usage stays live (10f warns on battery in Wi-Fi mode); in cable mode on battery nothing can update, so it sleeps.
@@ -29,7 +31,19 @@ inline bool may_sleep() {
 // Editors (02e, 02c, 02h, 02j) sleep on their own screen: light sleep keeps the edit, the top button comes back to it,
 // and only their status bar changes (moon). A book page (07d) sleeps on the page too, with the moon in its status bar.
 inline bool editor_screen() {
-  return g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME || g_screen == SCR_DISCARD || g_screen == SCR_BOOK;
+  return g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME || g_screen == SCR_DISCARD || g_screen == SCR_BOOK || g_screen == SCR_FOCUSSET;
+}
+// The to-do lists, a Focus and Workday sleep on their own screen too: buttons give way to the wake box, and what
+// changes by itself is redrawn (a partial refresh; a full one on the hour).
+inline void live_sleep_draw() {
+  if (!live_changed()) return;
+  static int hour = -1;
+  tm t;
+  const bool hourly = local_now(t) && t.tm_hour != hour;
+  if (hourly) hour = t.tm_hour;
+  draw_screen();
+  if (hourly) ui_full();
+  else ui_partial(0, 0, W, H, INT_MAX);
 }
 
 inline void touch_power(bool on) {
@@ -166,11 +180,13 @@ inline void power_sleep() {
   hw_battery_read(b0);
   const uint32_t t0 = millis();
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
-  const bool stay = editor_screen() || gs_screen(g_screen);  // Get started: no Home behind it yet
+  const bool live = live_screen();
+  const bool stay = editor_screen() || gs_screen(g_screen) || live;  // Get started: no Home behind it yet
   g_asleep = true;
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) sleep_home();  // 01b / 01d
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
+  else if (live) show(g_screen);  // the wake box replaces the buttons
   else if (editor_screen()) sleep_bar();
   touch_power(false);
   setCpuFrequencyMhz(80);
@@ -180,13 +196,17 @@ inline void power_sleep() {
   esp_sleep_enable_gpio_wakeup();
   uint32_t syncAt = g_wx.at && millis() - g_wx.at < SYNC_EVERY_MS ? g_wx.at + SYNC_EVERY_MS : millis();
   while (!top_pressed()) {
-    if (!stay && int32_t(millis() - syncAt) >= 0) { sleep_sync(); syncAt = millis() + SYNC_EVERY_MS; }
+    if ((!stay || live) && int32_t(millis() - syncAt) >= 0) { sleep_sync(); syncAt = millis() + SYNC_EVERY_MS; }
+    if (fr_on(g_run) && focus_tick() && g_run.phase == FP_RING) break;  // a countdown ran out: wake up and buzz
     if (!stay) home_tick();  // clock each minute; weather, battery and indoor when they changed; an editor only checks the battery
+    else if (live) live_sleep_draw();
     if (top_pressed()) break;
     if (battery_empty()) power_off(true);
     Serial.printf("[sleep] tick %s\n", g_shown.clock.c_str());
     Serial.flush();
-    esp_sleep_enable_timer_wakeup(us_to_next_minute());
+    uint64_t us = us_to_next_minute();
+    if (const long end = fr_end(g_run)) us = min<uint64_t>(us, uint64_t(max(0L, end - epoch_now())) * 1000000ULL + 300000);  // the end of a round, to the second
+    esp_sleep_enable_timer_wakeup(us);
     esp_task_wdt_reset();
     esp_light_sleep_start();
     esp_task_wdt_reset();  // loop watchdog (diag.h): asleep for hours inside one loop pass
@@ -209,8 +229,9 @@ inline void power_sleep() {
   touch_power(true);
   g_asleep = false;
   g_lastInput = millis();
-  if (!stay) sleep_home();
-  else if (g_screen == SCR_BOOK) show(SCR_BOOK);  // moon gone
+  if (g_ringAt) show(SCR_FRING);
+  else if (!stay) sleep_home();
+  else if (g_screen == SCR_BOOK || live) show(g_screen);  // moon gone, buttons back
   else if (editor_screen()) sleep_bar();
 }
 
