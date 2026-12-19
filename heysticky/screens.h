@@ -5,6 +5,7 @@
 #include "ui.h"
 #include "net.h"
 #include "todo_ui.h"
+#include "focus_ui.h"
 #include "notes_ui.h"
 #include "reader_ui.h"
 #include "settings_ui.h"
@@ -15,6 +16,7 @@
 
 enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD, SCR_TNPOP, SCR_SDBAD,
+                       SCR_FOCUS, SCR_FRING, SCR_WORKDAY, SCR_FOCUSSET,  // 02f-02f3 Focus / Break, 02f4 Countdown done, 02t, 04p
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
                        SCR_BAMBU, SCR_BBWARN, SCR_BBLIST, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
@@ -22,9 +24,13 @@ enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, S
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW, SCR_INTEG, SCR_INTINFO, SCR_INTRM };  // Settings last
 inline Screen g_screen = SCR_HOME;
+inline bool in(int x, int y, int x0, int y0, int w, int h) { return x >= x0 && x < x0 + w && y >= y0 && y < y0 + h; }
+inline bool top_right(int x, int y) {  // Cancel / Clear / Back (turned: the right end of 02e's top bar)
+  return landscape() ? x >= 620 && y >= 40 && y < 100 : x >= 340 && y >= 40 && y < 112;
+}
 
 // ---------- shared state shown on Home ----------
-struct HomeState { String date, clock, indoor, humidity; int battery = -2, today = -2; bool wifi = false, plugged = false; uint32_t wxAt = 1; };
+struct HomeState { String date, clock, indoor, humidity, focus; int battery = -2, today = -2; bool wifi = false, plugged = false; uint32_t wxAt = 1; };
 inline HomeState g_shown;  // what is currently on the panel
 
 inline String fmt_date(const tm &t) {
@@ -103,10 +109,13 @@ inline void home_indoor(const String &temp, const String &hum) {
 
 inline int today_count() { return tn_up() ? todo_due_today(g_tasks, now_key()) : -1; }  // -1 = on the card, and it is out
 
-inline void home_today(int n) {
+inline void home_today(int n) {  // or the Focus running now
+  g_shown.focus = focus_home();
   ui_card(40, 561, 400, 72, 12, 2);
-  ui_icon(n > 0 ? ICON_CHECKLIST : ICON_CHECK_CIRCLE, 58, 584);
-  ui_text(F_X30, n < 0 ? TR("No microSD card", "Không có thẻ SD") : n == 0 ? TR("No tasks today", "Không có việc") : String(n) + TR(n == 1 ? " task today" : " tasks today", " việc hôm nay"), 96, 577, 40);
+  ui_icon(n > 0 || g_shown.focus.length() ? ICON_CHECKLIST : ICON_CHECK_CIRCLE, 58, 584);
+  const String &f = g_shown.focus;
+  if (f.length() && ui_width(F_X30, f) > 296) ui_text(F_X25, ui_fit(F_X25, f, 296), 96, 580, 33);  // a long one (Vietnamese) a size smaller
+  else ui_text(F_X30, f.length() ? f : n < 0 ? TR("No microSD card", "Không có thẻ SD") : n == 0 ? TR("No tasks today", "Không có việc") : String(n) + TR(n == 1 ? " task today" : " tasks today", " việc hôm nay"), 96, 577, 40);
   ui_icon(ICON_CHEV, 402, 584);
 }
 
@@ -146,7 +155,7 @@ inline void home_tick() {
     home_clock(date, clock);
     part(0, 104, W, 176);
     const int n = today_count();  // a task's day can arrive at midnight
-    if (n != g_shown.today) { home_today(g_shown.today = n); part(40, 561, 400, 72); }
+    if (n != g_shown.today || focus_home() != g_shown.focus) { home_today(g_shown.today = n); part(40, 561, 400, 72); }
   }
   if (g_wx.at != g_shown.wxAt) {
     g_shown.wxAt = g_wx.at;
@@ -338,6 +347,7 @@ constexpr uint32_t GS_OFF_MS = 200;  // calibration knob: long enough for the re
 
 // ---------- navigation ----------
 inline Screen g_discardBack = SCR_TASK;  // 02j Cancel returns here
+inline Screen g_discardTo = SCR_HOME;     // ...and Discard goes on here (Home, or Apps from the swipe up)
 inline uint32_t g_lastInput = 0;  // millis() of the last touch or button: Auto-sleep counts from here
 inline bool g_redraw = false, g_timeDirty = false;  // redraw the current screen with one partial refresh (batched taps)
 
@@ -356,6 +366,10 @@ inline void draw_screen() {
     case SCR_GSSCAN: draw_gs_scan(); break;
     case SCR_GSDONE: draw_gs_done(); break;
     case SCR_TODO: draw_todo(); break;
+    case SCR_FOCUS: draw_focus(); break;
+    case SCR_FRING: draw_focus_ring(); break;
+    case SCR_WORKDAY: draw_workday(g_tasks); break;
+    case SCR_FOCUSSET: draw_focus_settings(); break;
     case SCR_TASK: draw_task_editor(); break;
     case SCR_DATE: draw_date(); break;
     case SCR_TIME: draw_time(); break;
@@ -405,8 +419,15 @@ inline void draw_screen() {
   }
 }
 
+// To-do, its task, Focus, Countdown done and Workday turn with the Sticky (IMU, Lock rotate keeps them portrait); asleep they stay as they were.
+inline bool td_turns(Screen s) { return s == SCR_TODO || s == SCR_TASK || s == SCR_FOCUS || s == SCR_FRING || s == SCR_WORKDAY; }
+inline uint8_t g_tdRot = 1;
+
 inline void show(Screen s) {  // screen change: full refresh
-  if (s != SCR_BAMBU && !us_screen(s) && display.getRotation() != 1) display.setRotation(1);  // Bambu Lab and AI Usage turn (IMU)
+  if (td_turns(s)) {
+    if (!g_asleep) g_tdRot = imu_rotation(g_tdRot);
+    if (display.getRotation() != g_tdRot) display.setRotation(g_tdRot);
+  } else if (s != SCR_BAMBU && !us_screen(s) && display.getRotation() != 1) display.setRotation(1);  // Bambu Lab and AI Usage turn (IMU)
   g_screen = s;
   g_redraw = false;
   draw_screen();
@@ -432,6 +453,10 @@ inline void nosd(bool notes) {
 
 inline void open_todo() {
   g_todoPage = 0;
+  g_day = -1;
+  g_daySec = -1;
+  g_dayList = false;
+  g_dayPage = 0;
   if (g_tnCard && !g_sdOk && sd_inserted()) draw_sd_loading(false);
   if (tn_up() || todo_retry()) show(SCR_TODO);
   else nosd(false);
@@ -453,7 +478,9 @@ inline void open_note(int num) {
   else nosd(true);
 }
 
-inline void open_editor(int idx) {  // 02e for task idx (long press on its row)
+inline void open_editor(int idx) {  // 02e for task idx (a tap on its title)
+  g_edSum = focus_sum(g_tasks[idx].created, g_tasks[idx].text);
+  g_edMode = fl_mode(g_edSum.last, FM_POMODORO);  // the mode it was focused with last
   g_ed = TaskEdit();
   g_ed.idx = idx;
   g_ed.text = g_tasks[idx].text;
@@ -463,20 +490,142 @@ inline void open_editor(int idx) {  // 02e for task idx (long press on its row)
   show(SCR_TASK);
 }
 
-inline void editor_done() {  // Done: keeps a changed deadline, back to the list
+inline bool editor_keep() {  // saves a changed deadline; false: nothing kept (it beeped, or 02k is up)
   String due;
-  if (!dl_due(g_ed.dl, due)) { hw_beep(120, 1200); return; }  // Time only, before the clock is set
-  hw_beep();
-  if (dl_same(g_ed.dl, g_ed.dl0)) { show(SCR_TODO); return; }
+  if (!dl_due(g_ed.dl, due)) { hw_beep(120, 1200); return false; }  // Time only, before the clock is set
+  if (dl_same(g_ed.dl, g_ed.dl0)) return true;
   g_tasks[g_ed.idx].due = due;
-  todo_commit(SCR_TODO);
+  g_ed.dl0 = g_ed.dl;
+  if (todo_save()) return true;
+  nosd(false);
+  return false;
+}
+inline void editor_done() { if (editor_keep()) { hw_beep(); show(SCR_TODO); } }  // Done: back to the list
+
+// ---------- Focus (02f-02f4, 02t, 04p): one runs at a time, on in the background; light sleep keeps it ----------
+inline uint32_t g_ringAt = 0;  // millis() a countdown started buzzing; 0 = quiet (stopped, or its minute is up)
+inline void focus_end() {      // the phase so far goes to the log
+  if (g_run.phase == FP_FOCUS || g_run.phase == FP_BREAK) focus_append(fr_log(g_run, epoch_now()));
+  g_run = FocusRun();
+  g_ringAt = 0;
+}
+inline void focus_start() {  // 02e Start: a changed deadline is kept first
+  if (!clock_set()) { hw_beep(120, 1200); return; }
+  if (!editor_keep()) return;
+  hw_beep();
+  focus_end();
+  fr_begin(g_run, g_edMode, g_fcfg, g_ed.text, g_ed.created, epoch_now());
+  show(SCR_FOCUS);
+}
+inline void open_focus() { show(g_run.phase == FP_RING ? SCR_FRING : SCR_FOCUS); }
+inline void focus_stop() { focus_end(); open_todo(); }
+
+constexpr Tone TUNE_ROUND[] = {{2637, 120}, {3136, 120}, {2637, 120}, {3136, 260}};  // a round or a break is over
+// A phase ran out: log it and go on (fr_next). Returns true when it did.
+inline bool focus_tick() {
+  if (!fr_due(g_run, epoch_now())) return false;
+  focus_append(fr_next(g_run, g_fcfg, epoch_now()));
+  if (g_run.phase == FP_RING) g_ringAt = millis() | 1;
+  else if (g_fcfg.buzzer) hw_tune(TUNE_ROUND);
+  return true;
+}
+inline void ring_loop() {  // 02f4 buzzes a second in two, for a minute at most
+  static uint32_t beat = 0;
+  if (!g_ringAt) return;
+  if (millis() - g_ringAt >= 60000) { g_ringAt = 0; return; }
+  if (millis() - beat >= 2000) { beat = millis(); hw_buzz(2700, 1000); }
+}
+
+inline void focus_tap(int x, int y) {
+  if (y < g_fbY || y >= g_fbY + FB_H || x < g_fbX[0] || x >= g_fbX[3]) return;  // the buttons as drawn (draw_focus)
+  FocusRun &r = g_run;
+  const long now = epoch_now();
+  hw_beep();
+  if (r.phase == FP_BREAK) {
+    if (x < g_fbX[1]) focus_append(fr_next(r, g_fcfg, now));  // Skip break
+    else fr_add(r, 5, now);
+  } else if (r.mode == FM_TIMER) {
+    if (x >= g_fbX[1]) { focus_stop(); return; }
+    r.paused ? fr_resume(r, now) : fr_pause(r, now);
+  } else if (x < g_fbX[1]) {
+    if (r.paused) { focus_stop(); return; }  // paused, -5 is Stop
+    fr_add(r, -5, now);
+  } else if (x < g_fbX[2]) r.paused ? fr_resume(r, now) : fr_pause(r, now);
+  else fr_add(r, 5, now);
+  g_redraw = true;
+}
+inline void ring_stop() { hw_beep(); g_run = FocusRun(); g_ringAt = 0; open_todo(); }
+
+// 04p: steppers and switches save at once; the Countdown tab types hh:mm:ss on the 02h pad.
+inline int g_fsRow = 0;  // the stepper tapped last: UP / DOWN change it
+inline void focusset_save() { g_fcfg.countdown = max(1L, dur_secs(g_dur)); focus_cfg_save(); }
+inline void focusset_tap(int x, int y) {
+  if (top_right(x, y)) { hw_beep(); show(SCR_TASK); return; }
+  if (in(x, y, 40, 124, 400, 56)) {
+    if ((x >= 240) == g_fsTab) return;
+    hw_beep();
+    g_fsTab = x >= 240;
+    g_dur = dur_entry(g_fcfg.countdown);
+    g_redraw = true;
+    return;
+  }
+  if (g_fsTab) {
+    for (int i = 0; i < 3; i++)
+      if (in(x, y, DF_X[i], DF_Y, DF_W, DF_H) && i != g_dur.active) { g_dur.active = i; g_dur.fresh = true; g_timeDirty = true; }
+    return;
+  }
+  int dir;
+  const int r = fs_step_hit(x, y, dir);
+  if (r >= 0) { hw_beep(); g_fsRow = r; fs_step(r, dir); focus_cfg_save(); g_redraw = true; return; }
+  if (y >= FS_TOG0 && y < FS_TOG0 + 2 * FS_TOG_PITCH && x >= 40 && x < 440) {
+    hw_beep();
+    bool &b = y < FS_TOG0 + FS_TOG_PITCH ? g_fcfg.autoStart : g_fcfg.buzzer;
+    b = !b;
+    focus_cfg_save();
+    g_redraw = true;
+  }
+}
+inline void dur_key(int k) {  // on touch DOWN, like 02h
+  if (k == 11) { hw_beep(); show(SCR_TASK); return; }
+  if (k == 9) dur_back(g_dur);
+  else if (!dur_digit(g_dur, k == 10 ? '0' : char('1' + k))) hw_beep(80, 1200);  // would be over 59
+  focusset_save();
+  g_timeDirty = true;
+}
+inline void focusset_step(int d) {  // UP / DOWN
+  hw_beep();
+  if (!g_fsTab) { fs_step(g_fsRow, d); focus_cfg_save(); g_redraw = true; return; }
+  String &f = g_dur.f[g_dur.active];
+  const int top = g_dur.active ? 59 : 23, v = (f.toInt() + d + top + 1) % (top + 1);
+  f = (v < 10 ? "0" : "") + String(v);
+  g_dur.fresh = true;
+  focusset_save();
+  g_timeDirty = true;
+}
+
+// What changes by itself on a screen that stays (also asleep): a redraw when it does.
+inline bool live_screen() { return g_screen == SCR_TODO || g_screen == SCR_FOCUS || g_screen == SCR_WORKDAY; }
+inline String live_face() {
+  if (g_screen == SCR_FOCUS) return focus_face();
+  if (g_screen == SCR_WORKDAY) return now_key();
+  if (g_screen == SCR_TODO && g_view == TV_DAY && !g_dayList) return now_key().substring(0, 15);  // the now pointer moves every 10 min
+  return now_key().substring(0, 10);
+}
+inline bool live_changed() {
+  static int at = -1;
+  static String face;
+  const int here = live_screen() ? g_screen * 8 + g_view * 2 + g_dayList : -1;
+  const String f = here < 0 ? String("") : live_face();
+  const bool changed = here == at && f != face;
+  at = here;
+  face = f;
+  return changed;
 }
 
 // ---------- Settings (04) ----------
 inline bool settings_screen(Screen s) { return s >= SCR_SETTINGS || s == SCR_WEBSETUP; }
 inline Screen settings_parent() {  // DOWN / swipe right goes up one level
   switch (g_screen) {
-    case SCR_SETTINGS: return SCR_APPS;
     case SCR_TEMP: case SCR_SLEEP: return SCR_CONFIG;
     case SCR_SDCARD: return SCR_ABOUT;
     case SCR_FILES: case SCR_TNMOVE: case SCR_TNFAIL: return SCR_SDCARD;
@@ -516,8 +665,6 @@ inline void sleep_tap(int y) {
 }
 
 // ---------- touch ----------
-inline bool in(int x, int y, int x0, int y0, int w, int h) { return x >= x0 && x < x0 + w && y >= y0 && y < y0 + h; }
-inline bool top_right(int x, int y) { return x >= 340 && y >= 40 && y < 112; }  // Cancel / Clear / Back
 
 // ---------- Reader (07) ----------
 inline bool reader_screen(Screen s) { return s >= SCR_LIBRARY && s <= SCR_RDNOSD; }
@@ -619,10 +766,53 @@ inline void contents_tap(int x, int y) {
 }
 
 
-inline void todo_tap(int x, int y) {  // tap = tick; hold = 02e (screens_input)
-  const int idx = todo_row_at(y);
-  if (idx < 0 || x < 40 || x >= 440) return;
+inline void todo_tap(int x, int y) {  // the box ticks, the title opens 02e
+  const int tab = todo_tab_at(x, y);
+  if (tab == 3) { hw_beep(); open_focus(); return; }  // shown while a Focus runs
+  if (tab >= 0) {
+    if (tab == g_view && g_day < 0 && !g_dayList) return;
+    hw_beep();
+    g_view = TodoView(tab);
+    g_day = -1;  // a tab goes back to today
+    g_daySec = -1;
+    g_dayList = false;
+    g_dayPage = 0;
+    g_todoPage = 0;
+    g_redraw = true;
+    return;
+  }
+  const bool all = g_view == TV_ALL || today_num() < 0;
+  if (all && stats_hit(x, y)) { hw_beep(); show(SCR_WORKDAY); return; }
+  if (g_view == TV_WEEK && !all) {
+    const int i = week_row_at(x, y);
+    if (i < 0) return;
+    hw_beep();
+    g_day = monday_of(view_day()) + i;
+    g_daySec = -1;
+    g_dayList = false;
+    g_dayPage = 0;
+    g_view = TV_DAY;
+    g_redraw = true;
+    return;
+  }
+  if (all) {
+    const int g = todo_head_at(x, y);
+    if (g >= 0) { hw_beep(); g_fold[g] = !g_fold[g]; g_redraw = true; return; }
+  }
+  if (g_overdue >= 0 && in(x, y, g_ovd[0], g_ovd[1], g_ovd[2], g_ovd[3])) {
+    hw_beep();
+    if (x < g_todayX - 8) { g_jump = 0; g_view = TV_ALL; g_todoPage = 0; g_redraw = true; return; }  // the bar: All, at Overdue
+    Task &t = g_tasks[g_overdue];  // Today: the overdue task moves to today, at the same time
+    t.due = now_key().substring(0, 10) + t.due.substring(10);
+    if (!todo_save()) { nosd(false); return; }
+    g_redraw = true;
+    return;
+  }
+  const RowHit *r = todo_row_at(x, y);
+  if (!r) return;
+  const int idx = r->idx;
   hw_beep();
+  if (x >= r->cx) { open_editor(idx); return; }  // the title opens it; the box ticks it
   g_tasks[idx].done = !g_tasks[idx].done;
   if (!todo_save()) { nosd(false); return; }
   g_redraw = true;
@@ -630,11 +820,20 @@ inline void todo_tap(int x, int y) {  // tap = tick; hold = 02e (screens_input)
 
 inline void editor_tap(int x, int y) {
   if (top_right(x, y)) { hw_beep(); show(SCR_TODO); return; }  // Cancel: nothing saved
-  if (in(x, y, 40, row0(), 400, ROW_H)) { hw_beep(); g_ed.dlOpen = !g_ed.dlOpen; g_redraw = true; return; }
-  if (g_ed.dlOpen && in(x, y, 40, date_y(), 400, ROW_H)) { hw_beep(); g_dlUndo = g_ed.dl; show(SCR_DATE); }
-  else if (g_ed.dlOpen && in(x, y, 40, time_y(), 400, ROW_H)) { hw_beep(); g_dlUndo = g_ed.dl; time_begin(); show(SCR_TIME); }
-  else if (in(x, y, 40, 717, 194, 67)) { hw_beep(); show(SCR_DELTASK); }
-  else if (in(x, y, 246, 717, 194, 67)) editor_done();
+  const int rw = ed_right() - 40;  // the rows' width
+  const Box del = ed_btn(0), done = ed_btn(1);
+  if (in(x, y, 40, row0(), rw, ROW_H)) { hw_beep(); g_ed.dlOpen = !g_ed.dlOpen; g_redraw = true; return; }
+  if (g_ed.dlOpen && in(x, y, 40, date_y(), rw, ROW_H)) { hw_beep(); g_dlUndo = g_ed.dl; show(SCR_DATE); }
+  else if (g_ed.dlOpen && in(x, y, 40, time_y(), rw, ROW_H)) { hw_beep(); g_dlUndo = g_ed.dl; time_begin(); show(SCR_TIME); }
+  else if (in(x, y, del.x, del.y, del.w, del.h)) { hw_beep(); show(SCR_DELTASK); }
+  else if (in(x, y, done.x, done.y, done.w, done.h)) editor_done();
+  else {
+    FocusMode m;
+    const int hit = focus_block_hit(x, y, m);
+    if (hit == 0 && m != g_edMode) { hw_beep(); g_edMode = m; g_redraw = true; }
+    else if (hit == 1) focus_start();
+    else if (hit == 2) { hw_beep(); g_fsTab = g_edMode == FM_COUNTDOWN; g_dur = dur_entry(g_fcfg.countdown); show(SCR_FOCUSSET); }
+  }
 }
 
 
@@ -848,7 +1047,16 @@ inline void scroll_by(int &top, int max, int step, int d) {
   g_redraw = true;
 }
 inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; false = this screen doesn't scroll
-  if (g_screen == SCR_TODO) loop_page(g_todoPage, g_todoPages, d);
+  if (g_screen == SCR_TODO && (g_view == TV_ALL || today_num() < 0)) loop_page(g_todoPage, g_todoPages, d);
+  else if (g_screen == SCR_TODO && g_view == TV_WEEK) { hw_beep(); g_day = view_day() + 7 * d; g_redraw = true; }  // next / last week
+  else if (g_screen == SCR_TODO && g_dayList) loop_page(g_dayPage, g_dayPages, d);  // 02d2: list pages
+  else if (g_screen == SCR_TODO) {  // Day: the next / earlier 8 hours, on into the next / last day
+    const int s = day_sec() + d;
+    g_day = view_day() + (s > 2) - (s < 0);
+    g_daySec = (s + 3) % 3;
+    hw_beep();
+    g_redraw = true;
+  }
   else if (g_screen == SCR_NOTES) loop_page(g_notesPage, notes_pages(), d);
   else if (g_screen == SCR_NOTE) scroll_by(g_viewTop, g_viewMax, g_viewStep, d);
   else if (g_screen == SCR_FILES) scroll_by(g_filesTop, files_max(), FILES_ROWS - 1, d);
@@ -867,31 +1075,44 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
   else return false;
   return true;
 }
-inline void back() {
+inline void back() {  // an app's first screen goes nowhere: Apps is the swipe up from the bottom edge
   if (g_screen == SCR_INTINFO) return;  // 04n1: only its OK closes it
   if (g_screen == SCR_FILES && g_dir != "/") { g_dir = sd_parent(g_dir); g_filesTop = 0; sd_dir_scan(); go(SCR_FILES); }  // up one folder
-  else if (settings_screen(g_screen)) go(settings_parent());
-  else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
+  else if (settings_screen(g_screen) && g_screen != SCR_SETTINGS) go(settings_parent());
+  else if (g_screen == SCR_APPS) go(SCR_HOME);
+  else if (g_screen == SCR_TODO && g_view == TV_DAY && g_dayList) { hw_beep(); g_dayList = false; g_redraw = true; }  // 02d2 -> 02d
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
+  else if (g_screen == SCR_FOCUS || g_screen == SCR_WORKDAY) { hw_beep(); open_todo(); }  // the Focus goes on
+  else if (g_screen == SCR_FOCUSSET) go(SCR_TASK);
+  else if (g_screen == SCR_FRING) ring_stop();
   else if (g_screen == SCR_BBLIST) go(SCR_BAMBU);
   else if (g_usFromInt && us_screen(g_screen)) { g_usFromInt = false; go(SCR_INTEG); }  // 10g from Add a Mac
-  else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || g_screen == SCR_APPS2 || us_screen(g_screen)) go(SCR_APPS);
+  else if (g_screen == SCR_APPS2) go(SCR_APPS);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
   else if (g_screen == SCR_CONTENTS) go(SCR_BOOK);
   else if (g_screen == SCR_RDFONT) { hw_beep(); font_back(); }
-  else if (g_screen == SCR_LIBRARY || g_screen == SCR_RDNOSD) { rd::close(); go(SCR_APPS); }
 }
 inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE ||
                                      (g_screen == SCR_BBLIST && bb_list_pages() > 1); }  // 09h: one page = DOWN goes back  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
-inline void button_down() { if (scroll_screen()) scrolls(1); else back(); }
-inline void button_up() { if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); else if (g_screen == SCR_APPS) go(SCR_APPS2); }
+// 02f: UP / DOWN are +5 / -5 (not on the Timer); 04p: they change the value tapped last; 02f4: any button stops it.
+inline bool focus_buttons(int d) {
+  if (g_screen == SCR_FRING) { ring_stop(); return true; }
+  if (g_screen == SCR_FOCUSSET) { focusset_step(d); return true; }
+  if (g_screen != SCR_FOCUS || (g_run.mode == FM_TIMER && g_run.phase == FP_FOCUS)) return false;
+  hw_beep();
+  fr_add(g_run, 5 * d, epoch_now());
+  g_redraw = true;
+  return true;
+}
+inline void button_down() { if (focus_buttons(-1)) return; if (scroll_screen()) scrolls(1); else back(); }
+inline void button_up() { if (focus_buttons(1)) return; if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); else if (g_screen == SCR_APPS) go(SCR_APPS2); }
 // Home asks first (02j) instead of losing a changed deadline.
 inline bool unsaved() {
-  return (g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME) && !dl_same(g_ed.dl, g_ed.dl0);
+  return (g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME || g_screen == SCR_FOCUSSET) && !dl_same(g_ed.dl, g_ed.dl0);
 }
 // ---------- AI voice (PLAN_AI.md): hold top = 05 Listening -> 05a Working -> 05c Done / 05b Review / 05d Failed ----------
-inline void go_home();
+inline void go_home(Screen to = SCR_HOME);
 inline Screen g_listenBack = SCR_HOME;          // where the AI screens return to (editors keep their state)
 inline size_t g_lastWav = 0;                    // the take, kept for Try again on 05d
 
@@ -1053,13 +1274,15 @@ inline void listen_loop() {
   ai_begin();
 }
 
-inline void go_home() {
-  if (g_screen == SCR_HOME || g_screen == SCR_DISCARD) return;  // on the warning, only its buttons act
-  if (unsaved()) { g_discardBack = g_screen; show(SCR_DISCARD); }
-  else show(SCR_HOME);
+// The top button goes Home; the swipe up from the bottom edge goes to Apps (to = SCR_APPS).
+inline void go_home(Screen to) {
+  if (g_screen == to || g_screen == SCR_DISCARD) return;  // on the warning, only its buttons act
+  if (g_run.phase == FP_RING) { g_run = FocusRun(); g_ringAt = 0; }  // 02f4: the top button stops it too
+  if (unsaved()) { g_discardBack = g_screen; g_discardTo = to; show(SCR_DISCARD); }
+  else show(to);
 }
 
-constexpr int EDGE_Y = 785;      // calibration knob: a swipe starting below this line is the Home gesture
+constexpr int EDGE_Y = 785;      // calibration knob: a swipe starting below this line is the Apps gesture
 constexpr int EDGE_SWIPE = 100;  // ...and must travel this far up
 
 // Touch events come from the touch task's queue, so taps made during a refresh are not lost.
@@ -1075,13 +1298,19 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
   if (display.getRotation() != 1) { touch_turn(x0, y0); touch_turn(x1, y1); }
   const int dx = x1 - x0;
   const bool swipe = abs(dx) > 80 && abs(dx) > abs(y1 - y0);
-  if (y0 >= display.height() - (H - EDGE_Y) && y0 - y1 >= EDGE_SWIPE) { hw_beep(); go_home(); return; }  // swipe up from the bottom edge
+  if (y0 >= display.height() - (H - EDGE_Y) && y0 - y1 >= EDGE_SWIPE) {  // swipe up from the bottom edge: Apps
+    if (g_screen != SCR_APPS && g_screen != SCR_DISCARD) hw_beep();
+    go_home(SCR_APPS);
+    return;
+  }
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
   if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
+                g_screen == SCR_FOCUS || g_screen == SCR_WORKDAY || g_screen == SCR_FOCUSSET ||
                 g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_BBLIST || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
     if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
     else if (dx > 0) back();
+    else if (g_screen == SCR_TODO && g_view == TV_DAY && today_num() >= 0 && !g_dayList) { hw_beep(); g_dayList = true; g_dayPage = 0; g_redraw = true; }  // 02d -> 02d2
     else if (g_screen == SCR_HOME) go(SCR_APPS);
     else if (g_screen == SCR_APPS) go(SCR_APPS2);
     else if (g_screen == SCR_USAGE) scrolls(1);  // next page: Claude -> Codex
@@ -1152,7 +1381,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (in(x0, y0, 247, 705, 193, 79)) go(SCR_INTEG);
       return;
     case SCR_HOME:
-      if (in(x0, y0, 40, 561, 400, 72)) { hw_beep(); open_todo(); }
+      if (in(x0, y0, 40, 561, 400, 72)) { hw_beep(); fr_on(g_run) ? open_focus() : open_todo(); }
       return;
     case SCR_APPS: {
       const int t = apps_hit(x0, y0);
@@ -1174,6 +1403,10 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (us_hit(g_usBtnB, x0, y0)) { hw_beep(); us_pair_answer(false); us_after_pair(); }  // Cancel keeps the old pairing
       return;
     case SCR_TODO: todo_tap(x0, y0); return;
+    case SCR_FOCUS: focus_tap(x0, y0); return;
+    case SCR_FRING: ring_stop(); return;
+    case SCR_WORKDAY: return;
+    case SCR_FOCUSSET: focusset_tap(x0, y0); return;
     case SCR_TASK: editor_tap(x0, y0); return;
     case SCR_DATE: date_tap(x0, y0); return;
     case SCR_TIME: time_tap(x0, y0); return;
@@ -1228,37 +1461,27 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       } else if (in(x0, y0, 247, 705, 193, 79)) { hw_beep(); show(SCR_NOTE); }
       return;
     case SCR_DISCARD:
-      if (in(x0, y0, 40, 705, 193, 79)) { hw_beep(); show(SCR_HOME); }  // Discard: the changed deadline is dropped
+      if (in(x0, y0, 40, 705, 193, 79)) { hw_beep(); show(g_discardTo); g_discardTo = SCR_HOME; }  // Discard: the changed deadline is dropped
       else if (in(x0, y0, 247, 705, 193, 79)) { hw_beep(); show(g_discardBack); }  // Cancel: back as it was
       return;
   }
 }
 
-constexpr uint32_t ROW_HOLD_MS = 500;    // to-do row: hold = edit
-
 inline void screens_input() {
   static int16_t x0, y0;
-  static uint32_t t0 = 0;
-  static bool pressing = false, consumed = false;  // consumed: DOWN already acted
+  static bool consumed = false;  // consumed: DOWN already acted
   TouchEv e;
   while (xQueueReceive(g_touchQ, &e, 0) == pdTRUE) {  // drain everything queued during the last refresh
     g_lastInput = millis();
     if (e.down) {
-      x0 = e.x; y0 = e.y; t0 = millis(); pressing = true; consumed = false;
+      x0 = e.x; y0 = e.y; consumed = false;
       int k;
-      if (e.y >= EDGE_Y) {}  // may be the Home gesture: no key acts down here
+      if (e.y >= EDGE_Y) {}  // may be the Apps gesture: no key acts down here
       else if (g_screen == SCR_TIME && g_ed.dl.timeOn && (k = keypad_hit(e.x, e.y)) >= 0) { consumed = true; keypad_key(k); }
+      else if (g_screen == SCR_FOCUSSET && g_fsTab && (k = keypad_hit(e.x, e.y)) >= 0) { consumed = true; dur_key(k); }
     } else {
-      pressing = false;
       if (!consumed) on_touch_up(x0, y0, e.x, e.y);
     }
-  }
-  // Long press on a to-do row opens Edit task while the finger is still down.
-  if (pressing && !consumed && g_touchHeld && g_screen == SCR_TODO && millis() - t0 >= ROW_HOLD_MS &&
-      abs(g_touchX - x0) < 30 && abs(g_touchY - y0) < 30) {  // a slow swipe turns the page instead
-    consumed = true;
-    const int idx = todo_row_at(y0);
-    if (idx >= 0) { hw_beep(); open_editor(idx); }
   }
   if (HwButton b = hw_buttons_poll()) {
     g_lastInput = millis();
@@ -1284,7 +1507,7 @@ inline void sd_watch() {
   pending = -1;
   Serial.printf("[sd] card %s\n", in ? "in" : "out");
   if (!in) { rd::close(); SD.end(); g_sdOk = false; g_tnAskMove = false; g_sdBadDue = false; }
-  else if (!g_tnCard || (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK)) sd_mount();  // mid-edit: keep the list g_ed.idx points into
+  else if (!g_tnCard || (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK) || g_screen == SCR_FOCUSSET) sd_mount();  // mid-edit: keep the list g_ed.idx points into
   else todo_retry();  // mounts and reads this card's /todo.md: boot read nothing if the card went in later
   if (in) { tn_card_in(); g_sdBadDue = !g_sdOk; }  // 04i1a once; 04i5 if it won't mount
   if (in && g_screen == SCR_SDCARD) sd_files_scan();  // 04i shows the file count
@@ -1338,17 +1561,33 @@ inline void screens_loop() {
     g_usReopened = true;
     if (!us_screen(g_screen)) open_usage();
   }
+  if (fr_on(g_run) && focus_tick()) {
+    if (g_run.phase == FP_RING) { if (!ai_screen(g_screen)) show(SCR_FRING); }  // buzzing: shown wherever the Sticky is
+    else if (g_screen == SCR_FOCUS || (g_screen == SCR_TODO && !fr_on(g_run))) g_redraw = true;  // ended: the list drops its Focus tab
+  }
+  ring_loop();
+  static uint32_t liveAt = 0, turnAt = 0;
+  if (td_turns(g_screen) && millis() - turnAt >= 1000) {  // turned on its long edge, or back upright
+    turnAt = millis();
+    const uint8_t r = imu_rotation(g_tdRot);
+    if (r != g_tdRot) { g_tdRot = r; Serial.printf("[todo] rotation %d\n", r); show(g_screen); return; }
+  }
+  if (millis() - liveAt >= 1000) { liveAt = millis(); if (live_changed()) g_redraw = true; }
   if (g_redraw) {
     g_redraw = false;
     const bool left = g_screen == SCR_BOOK && rd::image_page();  // the book page being left
     draw_screen();
     if (left || (g_screen == SCR_BOOK && rd::image_page())) ui_full();  // dithered pictures ghost under a partial refresh
-    else ui_partial(0, 0, W, H);
+    else ui_partial(0, 0, display.width(), display.height());
   }
   if (g_screen == SCR_HOME) home_tick();
   else if (g_screen == SCR_TIME && g_timeDirty) {  // one refresh for all digits typed during the last one
     g_timeDirty = false;
     time_fields();
     ui_partial(40, TF_Y, 400, AP_Y + AP_H - TF_Y, KBD_FULL_EVERY);
+  } else if (g_screen == SCR_FOCUSSET && g_timeDirty) {
+    g_timeDirty = false;
+    dur_fields();
+    ui_partial(40, DF_Y, 400, DF_H + 40, KBD_FULL_EVERY);
   }
 }

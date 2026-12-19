@@ -34,7 +34,7 @@ inline const struct { const Icon *icon; const char *label, *vi; } SET_ROWS[SR_CO
   {&ICON_SET_WEB, "Web setup", "Cài đặt qua web"}, {&ICON_SET_UPDATE, "Software Update", "Cập nhật phần mềm"}, {&ICON_SET_BUG, "Report a bug", "Báo lỗi"}, {&ICON_SET_ABOUT, "About", "Thông tin"},
 };
 
-// Lock rotate (key rotlock, off by default): the Bambu Lab screen stays portrait instead of following the IMU.
+// Lock rotate (key rotlock, off by default): Bambu Lab, AI Usage, To-do and Focus stay portrait instead of following the IMU.
 inline bool set_rotlock() { return cfg_get("rotlock") == "1"; }
 
 inline void draw_settings() {

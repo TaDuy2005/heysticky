@@ -85,7 +85,10 @@ Screens below are from the Figma design; the photo above is the real device.
 <table>
 <tr>
 <td width="220"><img src="assets/screens/todo.png" alt="To-do list" width="200"></td>
-<td><b>To-do.</b> Tap to tick, long-tap to open. Tasks can have a deadline and keep when they were created.</td>
+<td><b>To-do &amp; Focus.</b> Day (timeline and flat list), Week and All views, with Pomodoro, Timer and Countdown
+focus sessions and a Workday summary. Tap a box to tick it, a title to open it. Tasks can have a deadline and keep when
+they were created. Stand the Sticky on its long edge and the lists, a task, Focus and Workday turn horizontal: Day puts
+its timeline on the right, Week shows seven day cards, All two columns.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/todo-deadline.png" alt="Task with deadline" width="200"></td>
@@ -175,22 +178,25 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 
 | Action | How |
 |---|---|
-| Home | Press the top button, or swipe up from the bottom edge |
-| Back | DOWN, or swipe left-to-right |
+| Home | Press the top button |
+| Apps | Swipe up from the bottom edge |
+| Back | DOWN, or swipe left-to-right (stops at an app's first screen; swipe up for Apps) |
 | Next / previous page (To-do, Notes) | Swipe up / down (pages loop) |
 | Apps page 2 (Home) | On Apps, swipe right-to-left or press UP |
 | Claude / Codex / Gemini page (AI Usage) | Swipe right-to-left or up / down, or DOWN / UP |
 | Scroll a note or SD Files | Swipe, or DOWN = later / UP = earlier |
 | Turn a book page (Reader) | Tap the right / left third, swipe up / down, or DOWN / UP |
 | Reader menu (Contents, Font, Text size, Library) | Tap the middle of the page |
-| Tick a to-do | Tap it |
-| Open a to-do | Long-tap it |
+| Tick a to-do | Tap its box |
+| Open a to-do | Tap its title |
+| Day list / Day timeline (To-do) | On Day, swipe right-to-left for the flat list; swipe left-to-right or press DOWN to return |
 | Talk to AI | Hold the top button while you speak (up to 60 s), then let go |
 | Wake from sleep | Press the top button |
 | Turn off | Hold UP + DOWN together for 3 s |
 | Turn on | Hold the top button for 2 s (a short tap does nothing) |
 
-Bambu Lab and AI Usage turn horizontal when you stand the Sticky on its long edge; **Lock rotate** keeps it portrait.
+Bambu Lab, AI Usage, To-do (Day, Week, All and a task), Focus and Workday turn horizontal when you stand the Sticky on
+its long edge; **Lock rotate** keeps them portrait. The bottom edge for the Apps swipe is then the lower long edge.
 
 ## AI setup
 

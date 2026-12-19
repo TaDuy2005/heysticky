@@ -1,4 +1,4 @@
-// To-do screens, Figma 02-02g: list (02/02g), task screen (02e), deadline picker (02c), time (02h),
+// To-do screens, Figma 02-02g and the To-do redesign (Version A): Day / Week / All lists (02d, 02w, 02a), task screen (02e), deadline picker (02c), time (02h),
 // delete confirm (02f), plus the no-card screen. Drawing and hit areas only; screens.h navigates.
 #pragma once
 #include "ui.h"
@@ -21,70 +21,460 @@ inline String hhmm(int mins) {
   return b;
 }
 
-// ---------- 02 To-do list / 02g empty ----------
-struct RowHit { int16_t y, h; int idx; };
+// ---------- 02d Day / 02w Week / 02a All (Figma To-do redesign, Version A) ----------
+struct RowHit { int16_t y, h, cx, x0, x1; int idx; };  // a tap left of cx ticks the box, right of it (to x1) opens the task
 inline std::vector<RowHit> g_rows;  // rows on the panel now: taps are matched to what the user saw
-inline int g_todoPage = 0, g_todoPages = 1;
-constexpr int ROWS_TOP = 112, ROWS_BOTTOM = 746;  // above the page counter (no Add button since v1.2: add by voice or on the phone)
+inline int g_todoPage = 0, g_todoPages = 1;  // All
+enum TodoView : uint8_t { TV_DAY, TV_WEEK, TV_ALL };
+inline TodoView g_view = TV_DAY;
+inline long g_day = -1;          // the day Day shows (and whose week Week shows); -1 = today
+inline int g_daySec = -1;       // 02d: which 8 hours show (0 night, 1 day, 2 evening); -1 = the ones with now in them
+inline bool g_dayList = false;  // 02d2: flat list of the day's tasks (swipe right-to-left from 02d)
+inline int g_dayPage = 0, g_dayPages = 1;  // 02d2 pages (10 tasks each)
+inline bool g_fold[6] = {false, false, false, false, false, true};  // 02a: folded groups (Done starts folded)
+struct HeadHit { int16_t y, x; int8_t g; };
+inline std::vector<HeadHit> g_heads;  // 02a group headers on the panel now
+inline int g_overdue = -1;       // 02d: the task on the Overdue bar
+inline int g_todayX = 360;       // ...and its Today box (moves it to today)
+inline int g_tabX[5], g_tabN = 3;  // tab edges, for taps; a 4th tab (Focus) while one runs
+inline int g_jump = -1;          // 02a: open on this group's page, unfolded (Day's Overdue bar); -1 = none
+constexpr int TAB_Y = 50, TAB_H = 44;
+constexpr int OVD_Y = 156, RULER_Y = 222, RULER_TOP = 166, RULER_END = 654, OTHER_Y = 678,  // ruler from RULER_Y under the Overdue bar, else RULER_TOP
+              WEEK_Y = 198, WEEK_PITCH = 76, ALL_TOP = 190, ALL_BOTTOM = 746,
+              WEEK_CARD_Y = 186, WEEK_CARD_H = 270,  // landscape 02w day cards
+              ALL_COL_W = 340;                       // ...and 02a's two columns (x 40, 420)
 
-// Figma TodoRow: the title wraps to 2 lines, then "…"; the due line under it.
-inline const Font &row_font(const Task &t) { return t.done ? F_R25 : F_B25; }
-inline std::vector<String> row_lines(const Task &t) { return ui_lines(row_font(t), t.text, 346, 2); }
-inline int row_h(const Task &t) { return 61 + (t.due.length() && !t.done ? 32 : 0) + (row_lines(t).size() > 1 ? 33 : 0); }
+inline int focus_week_mins(long mon);  // focus_ui.h
+inline bool focus_live();              // focus_ui.h
 
-inline void todo_row(const Task &t, int y, int h, const String &now) {
-  const int cb = y + (h - 36) / 2;
-  if (t.done) {
-    display.fillRoundRect(40, cb, 36, 36, 4, INK);
-    ui_icon(ICON_CHECK26, 45, cb + 5, PAPER);
+inline long today_num() { const String n = now_key(); return n.length() ? ymd_num(n) : -1; }
+inline long view_day() { return g_day >= 0 ? g_day : today_num(); }
+inline String hm_short(int mins) { return String((mins / 60 % 24 + 11) % 12 + 1) + ":" + (mins % 60 < 10 ? "0" : "") + String(mins % 60); }  // "9:05"
+inline int due_min(const Task &t) { return t.due.length() == 16 ? t.due.substring(11, 13).toInt() * 60 + t.due.substring(14).toInt() : -1; }
+inline long due_day(const Task &t) { return t.due.length() ? ymd_num(t.due) : -1; }
+inline String d_mon(long n) {  // "16 Dec" / "16/12"
+  int y, m, d;
+  civil(n, y, m, d);
+  return g_vi ? String(d) + "/" + m : String(d) + " " + MON3[m - 1];
+}
+
+inline void row_hit(int y, int h, int idx, int cx, int x0 = 40, int x1 = 440) {
+  g_rows.push_back({int16_t(y), int16_t(h), int16_t(cx), int16_t(x0), int16_t(x1), idx});
+}
+inline const RowHit *todo_row_at(int x, int y) {  // landscape has rows side by side: the column counts too
+  for (const RowHit &r : g_rows) if (y >= r.y && y < r.y + r.h && x >= r.x0 && x < r.x1) return &r;
+  return nullptr;
+}
+
+inline void checkbox(int x, int y, int s, bool done, bool inv = false) {  // 3 px, r4; ticked: filled with a check
+  const uint16_t fg = inv ? PAPER : INK, bg = inv ? INK : PAPER;
+  display.fillRoundRect(x, y, s, s, 4, fg);
+  if (done) ui_icon(ICON_CHECK20, x + (s - 20) / 2, y + (s - 20) / 2, bg);
+  else display.fillRoundRect(x + 3, y + 3, s - 6, s - 6, 2, bg);
+}
+
+inline void task_title(const Task &t, const Font &open, int x, int y, int w) {  // done: regular, struck through
+  const Font &f = t.done ? F_R25 : open;
+  const int tw = ui_text(f, ui_fit(f, t.text, w), x, y, 33);
+  if (t.done) display.fillRect(x, y + 16, tw, 2, INK);
+}
+
+inline void todo_tabs(TodoView v) {  // tabs across the width: Day, Week, All, and Focus while one runs
+  static const char *const EN[] = {"Day", "Week", "All", "Focus"}, *const VI[] = {"Ngày", "Tuần", "Tất cả", "Tập trung"};
+  g_tabN = focus_live() ? 4 : 3;
+  for (int i = 0; i <= g_tabN; i++) g_tabX[i] = 40 + i * (display.width() - 80) / g_tabN;  // 720 wide on its long edge
+  bool fits = true;  // F_B25 unless a label overflows its tab
+  for (int i = 0; i < g_tabN; i++) fits &= ui_width(F_B25, TR(EN[i], VI[i])) <= g_tabX[1] - g_tabX[0] - 12;
+  const Font &f = fits ? F_B25 : F_B20;
+  for (int i = 0; i < g_tabN; i++) {
+    const int x = g_tabX[i], w = g_tabX[i + 1] - x;
+    if (i == v) display.fillRoundRect(x, TAB_Y, w, TAB_H, 8, INK);
+    ui_text(f, TR(EN[i], VI[i]), x + w / 2, TAB_Y + (fits ? 5 : 9), fits ? 33 : 26, AL_CENTER, i == v ? PAPER : INK, i == v ? INK : PAPER);
+  }
+}
+inline int todo_tab_at(int x, int y) {
+  if (y < TAB_Y - 6 || y >= TAB_Y + TAB_H + 6) return -1;
+  for (int i = 0; i < g_tabN; i++) if (x >= g_tabX[i] && x < g_tabX[i + 1]) return i;
+  return -1;
+}
+
+inline String day_title(long n) {  // "Thursday, 18 Dec" / "Thứ Năm, 18/12"
+  static const char *const EN[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
+                    *const VI[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
+  const int w = weekday(n);
+  return String(TR(EN[w], VI[w])) + ", " + d_mon(n);
+}
+
+// The day's tasks: timed ones by time; date-only ones (All day), then, today, the undated ones still open (Other).
+inline void day_tasks(long day, std::vector<int> &timed, std::vector<int> &any) {
+  for (int i = 0; i < int(g_tasks.size()); i++)
+    if (g_tasks[i].task && due_day(g_tasks[i]) == day) (due_min(g_tasks[i]) >= 0 ? timed : any).push_back(i);
+  if (day == today_num())
+    for (int i = 0; i < int(g_tasks.size()); i++) if (g_tasks[i].task && !g_tasks[i].done && !g_tasks[i].due.length()) any.push_back(i);
+  std::stable_sort(timed.begin(), timed.end(), [](int a, int b) { return due_min(g_tasks[a]) < due_min(g_tasks[b]); });
+}
+inline String day_count(long day) {  // "2/10": done / all that day
+  std::vector<int> timed, any;
+  day_tasks(day, timed, any);
+  int done = 0;
+  for (int i : timed) done += g_tasks[i].done;
+  for (int i : any) done += g_tasks[i].done;
+  return String(done) + "/" + int(timed.size() + any.size());
+}
+inline int now_min() { const String n = now_key(); return n.length() ? n.substring(11, 13).toInt() * 60 + n.substring(14).toInt() : 0; }
+inline int day_sec() { return g_daySec >= 0 ? g_daySec : view_day() == today_num() ? now_min() / 480 : 1; }
+inline String hour_ampm(int h) { return String((h + 11) % 12 + 1) + (h < 12 ? " AM" : " PM"); }
+
+// The Overdue bar (one line across in portrait or wide landscape, two lines in the landscape left column): the first overdue task and its Today box.
+inline int g_ovd[4] = {40, OVD_Y, 400, 44};  // the bar now, for taps
+inline void day_overdue(int n, bool wide = false) {
+  const bool two = landscape() && !wide;
+  const int x = 40, y = two ? 164 : wide ? 152 : OVD_Y, w = two ? 290 : display.width() - 80, h = two ? 64 : 44;
+  g_ovd[0] = x; g_ovd[1] = y; g_ovd[2] = w; g_ovd[3] = h;
+  display.fillRoundRect(x, y, w, h, 8, INK);
+  const String more = n > 1 ? " +" + String(n - 1) : String("");
+  const String td = TR("Today", "Hôm nay");
+  const int bw = max(72, ui_width(F_B20, td) + 16);
+  g_todayX = x + w - 8 - bw;
+  const int by = y + (h - 32) / 2;
+  if (two) {
+    ui_text(F_B20, TR("Overdue", "Quá hạn"), 56, y + 6, 26, AL_LEFT, PAPER, INK);
+    ui_text(F_B20, ui_fit(F_B20, g_tasks[g_overdue].text, g_todayX - 64 - ui_width(F_B20, more)) + more, 56, y + 32, 26, AL_LEFT, PAPER, INK);
   } else {
-    ui_card(40, cb, 36, 36, 4, 3);
+    ui_text(F_B20, ui_fit(F_B20, TR("Overdue: ", "Quá hạn: ") + g_tasks[g_overdue].text, g_todayX - 72 - ui_width(F_B20, more)) + more, 56, y + 9, 26, AL_LEFT, PAPER, INK);
   }
-  const std::vector<String> ls = row_lines(t);
-  const int ty = y + (h > 61 ? 12 : 14);
-  for (int i = 0; i < int(ls.size()); i++) {
-    const int tw = ui_text(row_font(t), ls[i], 94, ty + 33 * i, 33);
-    if (t.done) display.fillRect(94, ty + 33 * i + 16, tw, 2, INK);  // strikethrough
+  display.fillRoundRect(g_todayX, by, bw, 32, 6, PAPER);
+  ui_text(F_B20, td, g_todayX + bw / 2, by + 3, 26, AL_CENTER);
+}
+
+// Landscape 02d, left column under the Overdue bar (or in its place): All day, then Other while there is room
+// (none left for it: Other hides); a group that runs out of room ends with +N more, as do timed rows below the ruler.
+inline void day_groups_land(const std::vector<int> &any, int nd, int more) {
+  constexpr int BOT = 466, X = 40, TW = 250;
+  int y = g_overdue >= 0 ? 244 : 164, moreY = -1;
+  auto group = [&](int from, int to, const String &name) {
+    const int n = to - from;
+    if (!n || y + 32 + 33 > BOT) return false;  // no room for its header and a row: hidden
+    int fit = n;
+    if (y + 32 + 38 * (n - 1) + 33 > BOT || (more && y + 32 + 38 * (n - 1) + 68 > BOT))
+      fit = constrain((BOT - 68 - y - 32) / 38 + 1, 1, n);  // the +N more line takes the last row's place
+    ui_text(F_B20, name, X, y, 26);
+    for (int k = 0; k < fit; k++) {
+      const int ty = y + 32 + 38 * k;
+      checkbox(X, ty + 2, 28, g_tasks[any[from + k]].done);
+      task_title(g_tasks[any[from + k]], F_B25, X + 40, ty, TW);
+      row_hit(ty - 3, 38, any[from + k], X + 34, X, X + 40 + TW);
+    }
+    const int last = y + 32 + 38 * (fit - 1);
+    if (fit < n) { more += n - fit; moreY = last + 42; return false; }
+    y = last + 38 + 12;
+    moreY = last + 42;
+    return true;
+  };
+  if (group(0, nd, TR("All day", "Cả ngày"))) group(nd, any.size(), TR("Other", "Khác"));
+  if (!more) return;
+  if (moreY < 0) moreY = y;  // no group shown: the line alone
+  ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), X + 40, moreY, 26);
+}
+
+// 02d: 8 hours of the day on a ruler (12 AM-8 AM, 8 AM-4 PM, 4 PM-12 AM; swipe up / down goes on into the next or last
+// day), stretched up when there is no Overdue bar; All day below, or Other when there is no All day. Done / all that day sits right of the date.
+// On its long edge: the ruler on the right, the date, Overdue, All day and Other on the left.
+inline void draw_day() {
+  const bool L = landscape();
+  const long today = today_num(), day = view_day();
+  const int nowMin = now_min(), sec = day_sec(), s0 = sec * 480;
+  std::vector<int> timed, any;
+  day_tasks(day, timed, any);
+  const bool noAny = any.empty(), wide = L && noAny;  // no All day or Other: stretch the timeline to fill the space
+  if (L && !wide) {
+    ui_text(F_X32, String(day3(weekday(day))) + ", " + d_mon(day), 40, 108, 42);
+    ui_text(F_R25, day_count(day), 330, 112, 33, AL_RIGHT);
+  } else {
+    ui_text(F_X32, ui_fit(F_X32, day_title(day), display.width() - 80), 40, 100, 42);
+    ui_text(F_R25, day_count(day), display.width() - 40, 104, 33, AL_RIGHT);
   }
-  if (t.due.length() && !t.done) ui_text(F_B25, todo_label(t, now), 94, ty + 33 * max<int>(ls.size(), 1) + 2, 33);
-  display.fillRect(40, y + h - 1, 400, 1, INK);
+  g_overdue = -1;
+  if (day == today) {
+    int n = 0;
+    for (int i : todo_order(g_tasks))
+      if (!g_tasks[i].done && g_tasks[i].due.length() && due_day(g_tasks[i]) < today) { if (g_overdue < 0) g_overdue = i; n++; }
+    if (g_overdue >= 0) day_overdue(n, wide);
+  }
+  // The ruler: a label each hour, AM / PM on the first and last; a tick each half hour.
+  const int top = wide ? (g_overdue >= 0 ? 212 : 160) : L ? 120 : (g_overdue >= 0 ? RULER_Y : RULER_TOP);
+  const int end = L ? 456 : noAny ? 758 : RULER_END, span = end - top;
+  const int rx = L && !wide ? 412 : 100, rowX = L && !wide ? 446 : 134, right = L ? 760 : 440;  // ruler, rows, right edge
+  auto at_y = [&](int m) { return top + (m - s0) * span / 480; };
+  display.fillRect(rx, top, 3, span + 1, INK);
+  for (int h = 0; h <= 8; h++) {
+    const int y = at_y(s0 + 60 * h), hr = (s0 / 60 + h) % 24;
+    display.fillRect(rx + 3, y - 1, 12, 3, INK);
+    if (h < 8) display.fillRect(rx + 3, at_y(s0 + 60 * h + 30) - 1, 6, 2, INK);
+    ui_text(F_R20, h == 0 || h == 8 ? hour_ampm(hr) : String((hr + 11) % 12 + 1), rx - 12, y - 13, 26, AL_RIGHT);
+  }
+  ui_scrollbar(top, span, sec, 1, 3, L ? 775 : 455);
+  const bool live = day == today && nowMin >= s0 && nowMin < s0 + 480;
+  const int ny = at_y(nowMin);
+  if (live) for (int x = rx + 6; x < right; x += 10) display.fillRect(x, ny - 1, 6, 2, INK);  // rows below cover it
+  int more = 0, prev = -99;
+  for (int i : timed) {
+    const int m = due_min(g_tasks[i]);
+    if (m < s0 || m >= s0 + 480) continue;
+    const int y = at_y(m), ry = max(y, prev + 36);  // too close to the one above: moved down, linked to its time
+    if (ry > end + 8) { more++; continue; }
+    prev = ry;
+    display.fillRect(rx + 3, y - 1, 24, 3, INK);
+    if (ry != y) { display.fillRect(rx + 25, y - 1, 3, ry - y + 2, INK); display.fillRect(rx + 25, ry - 1, 9, 3, INK); }
+    display.fillRect(rowX, ry - 18, right - rowX, 36, PAPER);
+    checkbox(rowX + 2, ry - 14, 28, g_tasks[i].done);
+    const String at = hm_short(m);
+    task_title(g_tasks[i], F_B25, rowX + 42, ry - 17, right - rowX - 52 - ui_width(F_R20, at));
+    ui_text(F_R20, at, right, ry - 13, 26, AL_RIGHT);
+    row_hit(ry - 18, 36, i, rowX + 38, rowX, right);
+  }
+  if (live) {  // now: a tag over the hour labels
+    display.fillRoundRect(rx - 70, ny - 13, 68, 26, 4, INK);
+    ui_text(F_B20, hm_short(nowMin), rx - 36, ny - 13, 26, AL_CENTER, PAPER, INK);
+  }
+  if (noAny) {
+    if (!L && more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, end + 10, 26);
+    return;
+  }
+  int nd = 0;  // any lists the date-only ones (All day) first, then the undated (Other)
+  while (nd < int(any.size()) && g_tasks[any[nd]].due.length()) nd++;
+  if (L) { day_groups_land(any, nd, more); return; }
+  if (nd) any.resize(nd);  // one group only: All day, or Other when there is none
+  const int rows = min(2, int(any.size()));
+  more += int(any.size()) - rows;
+  if (rows) ui_text(F_B20, nd ? TR("All day", "Cả ngày") : TR("Other", "Khác"), 40, OTHER_Y + 4, 26);
+  for (int k = 0; k < rows; k++) {
+    const int y = OTHER_Y + 38 * k;
+    checkbox(136, y + 2, 28, g_tasks[any[k]].done);
+    task_title(g_tasks[any[k]], F_B25, 176, y, 264);
+    row_hit(y - 3, 38, any[k], 172);
+  }
+  if (more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, OTHER_Y + 38 * rows + 4, 26);
+}
+
+// 02d2: flat list of the day's tasks (untimed first, then timed); progress bar + done/total; 10 per page (2x5 turned).
+inline void draw_day_list() {
+  const bool L = landscape();
+  const long day = view_day();
+  std::vector<int> timed, any, list;
+  day_tasks(day, timed, any);
+  list.reserve(any.size() + timed.size());
+  list.insert(list.end(), any.begin(), any.end());
+  list.insert(list.end(), timed.begin(), timed.end());
+  int done = 0;
+  for (int i : list) done += g_tasks[i].done;
+  const int total = int(list.size()), rw = display.width() - 80;
+  ui_text(F_X32, ui_fit(F_X32, day_title(day), rw), 40, 100, 42);
+  const int py = L ? 146 : 148;
+  const int cw = ui_text(F_R25, String(done) + "/" + total, 40 + rw, py, 33, AL_RIGHT);
+  const int barW = rw - cw - 16, barY = py + (33 - 16) / 2;
+  ui_card(40, barY, barW, 16, 8, 2);
+  if (total > 0 && done > 0) display.fillRoundRect(40, barY, max(16, barW * done / total), 16, 8, INK);
+  if (!total) {
+    g_dayPages = 1;
+    g_dayPage = 0;
+    ui_text(F_R25, TR("Nothing planned", "Chưa có việc"), display.width() / 2, L ? 290 : 420, 33, AL_CENTER);
+    return;
+  }
+  constexpr int PER = 10;
+  g_dayPages = (total + PER - 1) / PER;
+  g_dayPage = constrain(g_dayPage, 0, g_dayPages - 1);
+  const int from = g_dayPage * PER, to = min(total, from + PER);
+  const int colW = L ? ALL_COL_W : 400, y0 = L ? 196 : 198, pitch = L ? 46 : 52;
+  for (int k = from; k < to; k++) {
+    const int j = k - from, x = L && j >= 5 ? 420 : 40, y = y0 + (L ? j % 5 : j) * pitch;
+    const Task &t = g_tasks[list[k]];
+    const int m = due_min(t);
+    const String at = m >= 0 ? hm12(m) : String("");
+    checkbox(x, y + 2, 28, t.done);
+    const int tw = at.length() ? ui_text(F_R20, at, x + colW, y + 4, 26, AL_RIGHT) + 10 : 0;
+    task_title(t, F_B25, x + 40, y, colW - 40 - tw);
+    row_hit(y - 6, pitch, list[k], x + 36, x, x + colW);
+  }
+  if (g_dayPages > 1) ui_page_counter(String(g_dayPage + 1) + "/" + g_dayPages);
+}
+
+// 02w: Monday to Sunday, a box per task (filled = done); today's row black. A tap opens that day.
+// On its long edge: seven day cards side by side, today's black.
+inline void draw_week() {
+  const bool L = landscape();
+  const long today = today_num(), mon = monday_of(view_day());
+  int y0, m0, d0, y1, m1, d1;
+  civil(mon, y0, m0, d0);
+  civil(mon + 6, y1, m1, d1);
+  const String range = m0 == m1 ? (g_vi ? String(d0) + " đến " + d1 + " tháng " + m1 : String(d0) + " to " + d1 + " " + MONTHS[m1 - 1])
+                                : d_mon(mon) + TR(" to ", " đến ") + d_mon(mon + 6);
+  ui_text(F_X32, ui_fit(F_X32, range, display.width() - 80), 40, L ? 104 : 108, 42);
+  int open = 0, done = 0;
+  for (const Task &t : g_tasks) if (t.task && due_day(t) >= mon && due_day(t) < mon + 7) (t.done ? done : open)++;
+  const int fm = focus_week_mins(mon);
+  ui_text(F_R20, String(open) + TR(" to do, ", " việc, ") + done + TR(" done", " xong") + (fm ? ", " + dur_hm(fm) + TR(" focus", " tập trung") : String("")), 40, L ? 148 : 152, 26);
+  for (int i = 0; i < 7; i++) {
+    const long d = mon + i;
+    const bool inv = d == today;
+    const uint16_t fg = inv ? PAPER : INK, bg = inv ? INK : PAPER;
+    int y_, m_, dd;
+    civil(d, y_, m_, dd);
+    int n = 0, nd = 0;
+    String first;
+    if (L) {  // a card: day, date, boxes three across, done / all
+      const int x = 40 + 104 * i, cx = x + 48;
+      if (inv) display.fillRoundRect(x, WEEK_CARD_Y, 96, WEEK_CARD_H, 10, INK);
+      else ui_card(x, WEEK_CARD_Y, 96, WEEK_CARD_H, 10, 3);
+      ui_text(F_R20, day3(weekday(d)), cx, 198, 26, AL_CENTER, fg, bg);
+      ui_text(F_X32, String(dd), cx, 224, 42, AL_CENTER, fg, bg);
+      for (const Task &t : g_tasks) {
+        if (!t.task || due_day(t) != d) continue;
+        if (n < 12) {
+          const int bx = x + 10 + 28 * (n % 3), by = 282 + 28 * (n / 3);
+          display.fillRoundRect(bx, by, 20, 20, 3, fg);
+          if (!t.done) display.fillRoundRect(bx + 3, by + 3, 14, 14, 1, bg);
+        }
+        n++;
+        nd += t.done;
+      }
+      ui_text(F_R25, n ? String(nd) + "/" + n : String("0"), cx, 408, 33, AL_CENTER, fg, bg);
+      continue;
+    }
+    const int y = WEEK_Y + WEEK_PITCH * i;
+    if (inv) display.fillRoundRect(28, y - 6, 424, 72, 10, INK);
+    ui_text(F_B25, String(day3(weekday(d))) + " " + dd, 40, y, 33, AL_LEFT, fg, bg);
+    for (const Task &t : g_tasks) {
+      if (!t.task || due_day(t) != d) continue;
+      if (n < 7) {
+        const int bx = 150 + 28 * n;
+        display.fillRoundRect(bx, y + 6, 20, 20, 3, fg);
+        if (!t.done) display.fillRoundRect(bx + 3, y + 9, 14, 14, 1, bg);
+      }
+      n++;
+      nd += t.done;
+      if (!t.done && !first.length()) first = t.text;
+    }
+    ui_text(F_R25, n ? String(nd) + "/" + n : String("0"), 440, y, 33, AL_RIGHT, fg, bg);
+    const String sub = !n ? TR("Nothing planned", "Chưa có việc") : !first.length() ? TR("All done", "Xong hết")
+                     : inv ? TR("Next: ", "Tiếp: ") + first : first;
+    ui_text(F_R20, ui_fit(F_R20, sub, 400), 40, y + 34, 26, AL_LEFT, fg, bg);
+    if (!inv && d + 1 != today && i < 6) display.fillRect(40, y + 68, 400, 2, INK);
+  }
+}
+inline int week_row_at(int x, int y) {  // the day tapped: a row, or a card on its long edge
+  if (landscape()) { const int i = (x - 40) / 104; return y >= WEEK_CARD_Y && y < WEEK_CARD_Y + WEEK_CARD_H && x >= 40 && i < 7 ? i : -1; }
+  const int i = (y - WEEK_Y + 6) / WEEK_PITCH;
+  return y >= WEEK_Y - 6 && i < 7 ? i : -1;
+}
+
+inline void stats_icon(int x, int y) {  // 26 x 26 bar chart
+  display.fillRect(x, y + 23, 26, 3, INK);
+  display.fillRect(x + 2, y + 12, 6, 11, INK);
+  display.fillRect(x + 10, y + 2, 6, 21, INK);
+  display.fillRect(x + 18, y + 8, 6, 15, INK);
+}
+inline bool stats_hit(int x, int y) { return y >= 90 && y < 160 && x >= (landscape() ? 690 : 370); }  // 02a: the Stats icon opens 02t
+
+// 02a: Overdue, Today, This week, Later, Other (no date), Done, each folded by a tap on its header (Done starts folded); pages of rows.
+// On its long edge: two columns a page.
+inline void draw_todo();
+inline void draw_all() {
+  const long today = today_num(), sun = today >= 0 ? monday_of(today) + 6 : -1;
+  auto group = [&](const Task &t) {
+    if (t.done) return 5;
+    const long d = due_day(t);
+    if (d < 0) return 4;
+    if (today < 0) return 3;
+    return d < today ? 0 : d == today ? 1 : d <= sun ? 2 : 3;
+  };
+  std::vector<int> grp[6];
+  int open = 0, n = 0;
+  for (int i : todo_order(g_tasks)) { grp[group(g_tasks[i])].push_back(i); open += !g_tasks[i].done; n++; }
+  static const char *const EN[] = {"Overdue", "Today", "This week", "Later", "Other", "Done"},
+                    *const VI[] = {"Quá hạn", "Hôm nay", "Tuần này", "Sau này", "Khác", "Đã xong"};
+  const bool L = landscape();
+  const int bottom = L ? 436 : ALL_BOTTOM, cw = L ? ALL_COL_W : 400;  // column width
+  ui_text(F_X32, TR("All to-dos", "Tất cả việc"), 40, 100, 42);
+  ui_text(F_R20, String(open) + TR(" to do, ", " việc, ") + (n - open) + TR(" done", " xong"), 40, 146, 26);
+  stats_icon(L ? 734 : 414, 123 - 13);  // right, centred on the two lines; opens 02t
+  const int jump = g_jump;
+  g_jump = -1;
+  if (jump >= 0) g_fold[jump] = false;
+  // Lay out every page, draw the one shown; a header never ends a page.
+  int page = 0, col = 0, y = ALL_TOP;
+  auto room = [&](int need) {
+    if (y + need <= bottom) return;
+    if (L && !col) col = 1;  // the right column, then the next page
+    else { page++; col = 0; }
+    y = ALL_TOP;
+  };
+  g_heads.clear();
+  for (int g = 0; g < 6; g++) {
+    if (grp[g].empty()) continue;
+    const bool fold = g_fold[g];
+    room((y > ALL_TOP ? 12 : 0) + (fold ? 46 : 100));
+    if (y > ALL_TOP) y += 12;
+    if (g == jump && page != g_todoPage) { g_todoPage = page; draw_todo(); return; }  // drawn again, on its page
+    if (page == g_todoPage) {
+      const int x = 40 + col * 380;
+      ui_text(F_B25, TR(EN[g], VI[g]), x, y, 33);
+      ui_text(F_B25, String(grp[g].size()), x + cw - 36, y, 33, AL_RIGHT);
+      if (fold) ui_icon(ICON_CHEV, x + cw - 26, y + 3);
+      else ui_icon(ICON_CHEVDOWN22, x + cw - 24, y + 5);
+      display.fillRect(x, y + 38, cw, 3, INK);
+      g_heads.push_back({int16_t(y), int16_t(x), int8_t(g)});
+    }
+    y += fold ? 46 : 54;
+    if (fold) continue;
+    for (int i : grp[g]) {
+      room(46);
+      if (page == g_todoPage) {
+        const Task &t = g_tasks[i];
+        const long d = due_day(t);
+        const String when = d < 0 ? String("") : d == today ? (due_min(t) >= 0 ? hm_short(due_min(t)) : String(""))
+                          : g == 2 ? String(day3(weekday(d))) : d_mon(d);
+        const int x = 40 + col * 380;
+        checkbox(x, y + 3, 26, t.done);
+        task_title(t, F_R25, x + 40, y, cw - 50 - ui_width(F_R20, when));
+        ui_text(F_R20, when, x + cw, y + 4, 26, AL_RIGHT);
+        row_hit(y - 6, 46, i, x + 34, x, x + cw);
+      }
+      y += 46;
+    }
+  }
+  g_todoPages = page + 1;
+  if (g_todoPage >= g_todoPages) { g_todoPage = g_todoPages - 1; draw_todo(); return; }  // rows deleted or folded since
+  if (g_todoPages <= 1) return;
+  ui_page_counter(String(g_todoPage + 1) + "/" + g_todoPages);
+}
+inline int todo_head_at(int x, int y) {
+  const int cw = landscape() ? ALL_COL_W : 400;
+  for (const HeadHit &h : g_heads) if (y >= h.y - 6 && y < h.y + 44 && x >= h.x && x < h.x + cw) return h.g;
+  return -1;
 }
 
 inline void draw_todo() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  ui_topbar(TR("To-do", "Việc cần làm"), TR(String(todo_left(g_tasks)) + " left", "còn " + String(todo_left(g_tasks))));
   g_rows.clear();
-  const std::vector<int> o = todo_order(g_tasks);
-  if (o.empty()) {
-    ui_icon(ICON_CHECK_CIRCLE64, 208, 318);
-    ui_text(F_X30, TR("No tasks yet", "Chưa có việc nào"), W / 2, 398, 40, AL_CENTER);
-    ui_wrap(F_R25, TR("Hold ● to add by voice, or add one on the phone page.", "Giữ ● để thêm bằng giọng nói, hoặc thêm trên trang điện thoại."), 40, 454, 400, 33, 3, AL_CENTER);
+  g_heads.clear();
+  g_overdue = -1;
+  const TodoView v = today_num() < 0 ? TV_ALL : g_view;  // no clock yet: no today to show
+  todo_tabs(v);
+  bool any = false;
+  for (const Task &t : g_tasks) any |= t.task;
+  if (!any) {
+    const int cx = display.width() / 2, y = landscape() ? 130 : 318;  // centred under the tabs
+    ui_icon(ICON_CHECK_CIRCLE64, cx - 32, y);
+    ui_text(F_X30, TR("No tasks yet", "Chưa có việc nào"), cx, y + 80, 40, AL_CENTER);
+    ui_wrap(F_R25, TR("Hold ● to add by voice, or add one on the phone page.", "Giữ ● để thêm bằng giọng nói, hoặc thêm trên trang điện thoại."), cx - 200, y + 136, 400, 33, 3, AL_CENTER);
     g_todoPages = 1;
     return;
   }
-  std::vector<int> starts{0};  // first row of each page
-  for (int i = 0, y = ROWS_TOP; i < int(o.size()); i++) {
-    const int h = row_h(g_tasks[o[i]]);
-    if (y + h > ROWS_BOTTOM) { starts.push_back(i); y = ROWS_TOP; }
-    y += h;
-  }
-  g_todoPages = starts.size();
-  g_todoPage = constrain(g_todoPage, 0, g_todoPages - 1);
-  const int end = g_todoPage + 1 < g_todoPages ? starts[g_todoPage + 1] : o.size();
-  const String now = now_key();
-  for (int i = starts[g_todoPage], y = ROWS_TOP; i < end; i++) {
-    const int h = row_h(g_tasks[o[i]]);
-    todo_row(g_tasks[o[i]], y, h, now);
-    g_rows.push_back({int16_t(y), int16_t(h), o[i]});
-    y += h;
-  }
-  if (g_todoPages > 1) ui_page_counter(String(g_todoPage + 1) + "/" + g_todoPages);
-}
-
-inline int todo_row_at(int y) {
-  for (const RowHit &r : g_rows) if (y >= r.y && y < r.y + r.h) return r.idx;
-  return -1;
+  if (v == TV_DAY) g_dayList ? draw_day_list() : draw_day();
+  else if (v == TV_WEEK) draw_week();
+  else draw_all();
 }
 
 // ---------- 02e Task: read-only text, DEADLINE drop-down (Date / Time), Created, Delete | Done ----------
@@ -104,7 +494,7 @@ struct TaskEdit {
 };
 inline TaskEdit g_ed;
 inline Deadline g_dlUndo;  // restored by Cancel in 02c / 02h
-constexpr int FIELD_X = 40, FIELD_Y = 132, FIELD_W = 400, FIELD_H = 76, ROW_H = 72;
+constexpr int FIELD_X = 40, FIELD_Y = 120, FIELD_W = 400, FIELD_H = 76, ROW_H = 48;
 
 inline Deadline dl_from(const String &due) {
   Deadline d;
@@ -143,23 +533,42 @@ inline String stamp(const String &at) {  // Created: "2026-11-20 09:05" -> "20/1
   return dmy(ymd_num(at)) + (hm.length() ? " " + hm : String(""));
 }
 
-// Settings-style rows (Figma Row/...): Bold 28 label; value + chevron, or a toggle.
-inline void link_row(int y, const String &label, const String &value) {
-  ui_text(F_B28, label, 40, y + 18, 37);
-  ui_text(F_R25, value, 402, y + 20, 33, AL_RIGHT);
-  ui_icon(ICON_CHEV, 414, y + 23);
-}
+// Settings-style row (Figma Row/...): Bold 28 label, a toggle.
 inline void toggle_row(int y, const String &label, bool on) {
   ui_text(F_B28, label, 40, y + 18, 37);
   ui_toggle(372, y + 17, on);
 }
 
-// The task, wrapped, in its box; the rows below follow its height. 6 lines still leave room for the open drop-down.
+// The task, wrapped (3 lines, then "…"), in its box; the rows below follow its height, 48 px apart.
+// The Focus block sits at 428, or right under the rows (compact) when a long title or an open Deadline pushes them down.
 inline int g_fieldH = FIELD_H;
-constexpr int FIELD_LINES = 6;
-inline int row0() { return FIELD_Y + g_fieldH + 10; }  // DEADLINE row; Date, Time, Created follow 80 px apart
-inline int date_y() { return row0() + 80; }
-inline int time_y() { return row0() + 160; }
+constexpr int FIELD_LINES = 3;
+// On its long edge (Figma 02e horizontal): the task, Deadline and Created on the left (340 wide), Focus and Delete | Done on the right.
+constexpr int ED_LAND_W = 340, ED_LAND_FY = 114;
+inline int row0() { return landscape() ? ED_LAND_FY + g_fieldH + 9 : FIELD_Y + g_fieldH + 12; }  // Deadline row; Date, Time, Created follow
+inline int date_y() { return row0() + ROW_H; }
+inline int time_y() { return row0() + 2 * ROW_H; }
+inline int created_y() { return row0() + (g_ed.dlOpen ? 3 : 1) * ROW_H; }
+inline int rows_end() { return created_y() + (g_ed.created.length() ? ROW_H : 0); }
+inline int focus_top() { return max(428, rows_end() + 8); }
+inline bool ed_compact() { return !landscape() && focus_top() > 450; }  // the full block no longer fits above Delete / Done
+inline int ed_btn_y() { return ed_compact() ? 714 : 717; }
+inline int ed_btn_h() { return ed_compact() ? 60 : 67; }
+inline void draw_focus_block();  // focus_ui.h
+
+struct Box { int x, y, w, h; };
+inline Box ed_btn(int i) {  // 0 Delete, 1 Done
+  return landscape() ? Box{420 + 176 * i, 396, 164, 60} : Box{40 + 206 * i, ed_btn_y(), 194, ed_btn_h()};
+}
+inline int ed_right() { return landscape() ? 40 + ED_LAND_W : 440; }  // the left column's right edge
+
+inline void ed_row(int y, const String &label, const String &value, bool chev) {
+  const int r = ed_right();
+  ui_text(F_B25, label, 40, y + 7, 33);
+  if (!chev && landscape()) ui_text(F_R20, value, r, y + 11, 26, AL_RIGHT);  // Created: smaller, beside its label
+  else ui_text(F_R25, value, chev ? r - 38 : r, y + 7, 33, AL_RIGHT);
+  if (chev) ui_icon(ICON_CHEV, r - 26, y + 11);
+}
 
 inline void chevron_down(int x, int y) {  // ICON_CHEV turned down (26 x 26 box), 3 px stroke
   for (int t = 0; t < 3; t++) { display.drawLine(x + 6, y + 9 + t, x + 13, y + 16 + t, INK); display.drawLine(x + 13, y + 16 + t, x + 20, y + 9 + t, INK); }
@@ -168,28 +577,36 @@ inline void chevron_down(int x, int y) {  // ICON_CHEV turned down (26 x 26 box)
 inline void draw_task_editor() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  ui_topbar(TR("Task", "Việc"), TR("Cancel", "Huỷ"));
-  std::vector<String> ls = ui_lines(F_B26, g_ed.text, FIELD_W - 2 * 19 - 6, FIELD_LINES);
-  if (ls.empty()) ls.push_back("");
-  g_fieldH = FIELD_H + 34 * (int(ls.size()) - 1);
-  ui_card(FIELD_X, FIELD_Y, FIELD_W, g_fieldH, 10, 3);
-  for (int i = 0; i < int(ls.size()); i++) ui_text(F_B26, ls[i], 59, 153 + 34 * i, 34);
-  int y = row0();
-  ui_text(F_B25, TR("Deadline (Optional)", "Hạn chót (Tuỳ chọn)"), 40, y + 19, 33);
-  if (g_ed.dlOpen) chevron_down(414, y + 23);
-  else ui_icon(ICON_CHEV, 414, y + 23);
-  y += 80;
+  if (landscape()) {  // top bar across the width; the task in Bold 25 (Figma)
+    ui_text(F_X32, TR("Task", "Việc"), 40, 50, 42);
+    ui_text(F_R25, TR("Cancel", "Huỷ"), 760, 54, 33, AL_RIGHT);
+    display.fillRect(40, 98, 720, 3, INK);
+    std::vector<String> ls = ui_lines(F_B25, g_ed.text, ED_LAND_W - 32, FIELD_LINES);
+    if (ls.empty()) ls.push_back("");
+    g_fieldH = 26 + 33 * int(ls.size());
+    ui_card(40, ED_LAND_FY, ED_LAND_W, g_fieldH, 10, 3);
+    for (int i = 0; i < int(ls.size()); i++) ui_text(F_B25, ls[i], 56, ED_LAND_FY + 14 + 33 * i, 33);
+  } else {
+    ui_topbar(TR("Task", "Việc"), TR("Cancel", "Huỷ"));
+    std::vector<String> ls = ui_lines(F_B26, g_ed.text, FIELD_W - 2 * 19 - 6, FIELD_LINES);
+    if (ls.empty()) ls.push_back("");
+    g_fieldH = FIELD_H + 34 * (int(ls.size()) - 1);
+    ui_card(FIELD_X, FIELD_Y, FIELD_W, g_fieldH, 10, 3);
+    for (int i = 0; i < int(ls.size()); i++) ui_text(F_B26, ls[i], 59, FIELD_Y + 21 + 34 * i, 34);
+  }
+  const int y = row0();
+  ui_text(F_B25, TR("Deadline (Optional)", "Hạn chót (Tuỳ chọn)"), 40, y + 7, 33);
+  if (g_ed.dlOpen) chevron_down(ed_right() - 26, y + 11);
+  else ui_icon(ICON_CHEV, ed_right() - 26, y + 11);
   if (g_ed.dlOpen) {
-    link_row(y, TR("Date", "Ngày"), g_ed.dl.dateOn ? dmy(g_ed.dl.sel) : TR("Off", "Tắt"));
-    link_row(y + 80, TR("Time", "Giờ"), g_ed.dl.timeOn ? hm12(g_ed.dl.mins) : TR("Off", "Tắt"));
-    y += 160;
+    ed_row(date_y(), TR("Date", "Ngày"), g_ed.dl.dateOn ? dmy(g_ed.dl.sel) : TR("Off", "Tắt"), true);
+    ed_row(time_y(), TR("Time", "Giờ"), g_ed.dl.timeOn ? hm12(g_ed.dl.mins) : TR("Off", "Tắt"), true);
   }
-  if (g_ed.created.length()) {
-    ui_text(F_B28, TR("Created", "Ngày tạo"), 40, y + 18, 37);
-    ui_text(F_R25, stamp(g_ed.created), 440, y + 20, 33, AL_RIGHT);
-  }
-  ui_button(40, 717, 194, 67, false, &ICON_TRASH24, TR("Delete", "Xoá"));
-  ui_button(246, 717, 194, 67, true, &ICON_CHECK24, TR("Done", "Xong"));
+  if (g_ed.created.length()) ed_row(created_y(), TR("Created", "Ngày tạo"), stamp(g_ed.created), false);
+  draw_focus_block();
+  const Box del = ed_btn(0), done = ed_btn(1);
+  ui_button(del.x, del.y, del.w, del.h, false, &ICON_TRASH24, TR("Delete", "Xoá"));
+  ui_button(done.x, done.y, done.w, done.h, true, &ICON_CHECK24, TR("Done", "Xong"));
 }
 
 // ---------- 02c Date ----------

@@ -8,6 +8,7 @@
 #include <driver/gpio.h>
 #include "pins.h"
 #include "todo.h"
+#include "focus.h"
 #include "notes.h"
 #include "settings.h"
 #include "store.h"
@@ -16,6 +17,8 @@ extern Seeed_GFX display;
 inline bool g_sdOk = false;
 inline bool g_todoUnsaved = false;  // a change that did not reach the card yet (card pulled)
 inline std::vector<Task> g_tasks;
+inline std::vector<FocusLog> g_flWeek;  // one week of /focus.csv: Week, Workday and the Workday button
+inline long g_flMon = -1;               // the Monday it starts on; -1 = read it again
 
 inline bool sd_inserted() { return digitalRead(PIN_SD_DETECT) == LOW; }  // card-detect switch pulls the pin low
 
@@ -117,6 +120,7 @@ inline bool todo_load() {
   root.close();
   if (!fs.exists("/todo.md") && fs.exists("/todo.tmp")) fs.rename("/todo.tmp", "/todo.md");  // finish an interrupted save
   g_tasks.clear();
+  g_flMon = -1;  // the log may be another one now (card in, moved)
   File f = fs.exists("/todo.md") ? fs.open("/todo.md") : File();
   if (!f) { Serial.println("[todo] no /todo.md yet"); return true; }  // empty list; the first save creates it
   while (f.available()) {
@@ -152,6 +156,47 @@ inline bool todo_save() {
 inline bool todo_retry() {
   if (!tn_mount()) return false;
   return g_todoUnsaved ? todo_save() : todo_load();
+}
+
+// ---------- /focus.csv (focus.h): one line per Pomodoro round, break, Timer or Countdown, next to /todo.md ----------
+
+// Reads /focus.csv line by line; each line that parses goes to fn.
+template <typename F> inline void focus_each(F fn) {
+  if (!tn_up()) return;
+  File f = tn_fs().open("/focus.csv");
+  if (!f) return;
+  FocusLog l;
+  while (f.available())
+    if (fl_parse(f.readStringUntil('\n'), l)) fn(l);
+  f.close();
+}
+
+// ponytail: reads the whole log each time; keep a per-week index if it grows past a few hundred KB
+inline void focus_load_week(long mon) {
+  g_flWeek.clear();
+  g_flMon = mon;
+  focus_each([&](const FocusLog &l) { const long d = ymd_num(l.at) - mon; if (d >= 0 && d < 7) g_flWeek.push_back(l); });
+}
+
+inline void focus_week(long mon) { if (mon != g_flMon) focus_load_week(mon); }
+
+inline FocusSum focus_sum(const String &created, const String &task) {
+  FocusSum s;
+  focus_each([&](const FocusLog &l) { if (fl_is(l, created, task)) fl_add(s, l); });
+  return s;
+}
+
+inline bool focus_append(const FocusLog &l) {
+  if (l.mins <= 0) return true;  // under half a minute: nothing to keep
+  if (!tn_up() || tn_space() == FS_FULL) return false;
+  File f = tn_fs().open("/focus.csv", FILE_APPEND);
+  if (!f) return tn_fail("append /focus.csv");
+  const String s = fl_format(l) + "\n";
+  const bool ok = f.print(s) == s.length();
+  f.close();
+  if (ymd_num(l.at) - g_flMon >= 0 && ymd_num(l.at) - g_flMon < 7) g_flWeek.push_back(l);
+  Serial.printf("[focus] logged %s\n", fl_format(l).c_str());
+  return ok;
 }
 
 // ---------- /notes/NNN.md ----------
@@ -282,6 +327,8 @@ inline bool tn_move_to_card() {
     if (!SD.exists("/ai")) SD.mkdir("/ai");
     if (!put_file(SD, NOTE_INSTR_PATH, "/ai/note-instructions.tmp", instr)) return undo("write note instructions");
   }
+  const String focus = file_text(LittleFS, "/focus.csv");
+  if (focus.length() && !put_file(SD, "/focus.csv", "/focus.tmp", file_text(SD, "/focus.csv") + focus)) return undo("write /focus.csv");
   String todo = file_text(SD, "/todo.md");
   if (todo.length() && !todo.endsWith("\n")) todo += "\n";
   if (!put_file(SD, "/todo.md", "/todo.tmp", todo + todo_text())) return undo("write /todo.md");  // last: the switch
@@ -289,6 +336,7 @@ inline bool tn_move_to_card() {
   g_tnCard = true;
   tn_mvasked();
   LittleFS.remove("/todo.md");
+  LittleFS.remove("/focus.csv");
   for (const NoteHead &n : g_notes) LittleFS.remove(note_path(n.num));
   LittleFS.remove(NOTE_INSTR_PATH);
   Serial.printf("[tn] moved %u tasks, %u notes to the card\n", unsigned(g_tasks.size()), unsigned(g_notes.size()));
