@@ -7,6 +7,7 @@
 #include "todo_ui.h"
 #include "focus_ui.h"
 #include "notes_ui.h"
+#include "home_ui.h"
 #include "reader_ui.h"
 #include "settings_ui.h"
 #include "ai_ui.h"
@@ -14,7 +15,7 @@
 #include "bambu_ui.h"
 #include "usage_ui.h"
 
-enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
+enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_HOMEPAGE, SCR_HOMEART, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD, SCR_TNPOP, SCR_SDBAD,
                        SCR_FOCUS, SCR_FRING, SCR_WORKDAY, SCR_FOCUSSET,  // 02f-02f3 Focus / Break, 02f4 Countdown done, 02t, 04p
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
@@ -29,157 +30,6 @@ inline bool top_right(int x, int y) {  // Cancel / Clear / Back (turned: the rig
   return landscape() ? x >= 620 && y >= 40 && y < 100 : x >= 340 && y >= 40 && y < 112;
 }
 
-// ---------- shared state shown on Home ----------
-struct HomeState { String date, clock, indoor, humidity, focus; int battery = -2, today = -2; bool wifi = false, plugged = false; uint32_t wxAt = 1; };
-inline HomeState g_shown;  // what is currently on the panel
-
-inline String fmt_date(const tm &t) {
-  static const char *DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-  static const char *VI[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
-  if (g_vi) return String(VI[t.tm_wday]) + ", " + t.tm_mday + " tháng " + (t.tm_mon + 1);  // "Thứ Hai, 16 tháng 11"
-  return String(DAYS[t.tm_wday]) + ", " + t.tm_mday + " " + MONTHS[t.tm_mon];
-}
-
-inline String now_clock(String *date = nullptr) {
-  tm t;
-  if (!local_now(t)) { if (date) *date = ""; return "--:--"; }
-  if (date) *date = fmt_date(t);
-  return hm12(t.tm_hour * 60 + t.tm_min);  // "9:41 AM"
-}
-
-inline const Icon &wx_icon(WxIcon i) {
-  switch (i) {
-    case WX_SUN: return ICON_WX_SUN;
-    case WX_PARTLY: return ICON_WX_PARTLY;
-    case WX_FOG: return ICON_WX_FOG;
-    case WX_RAIN: return ICON_WX_RAIN;
-    case WX_SNOW: return ICON_WX_SNOW;
-    case WX_STORM: return ICON_WX_STORM;
-    default: return ICON_WX_CLOUD;
-  }
-}
-
-inline void read_indoor(String &temp, String &hum) {
-  float c, rh;
-  if (!hw_sht40_read(c, rh)) { temp = "--"; hum = "--"; return; }
-  const bool f = cfg_get("units", "C") == "F";
-  temp = String(f ? c * 9 / 5 + 32 : c, 1) + (f ? "°F" : "°C");
-  hum = String(lroundf(rh)) + "%";
-}
-
-// ---------- Home pieces (each draws its own area) ----------
-inline void home_clock(const String &date, const String &clock) {
-  display.fillRect(0, 104, W, 176, PAPER);  // full width: 10:00–12:59 reach x 34–446
-  ui_text(F_R30, date, W / 2, 104, 40, AL_CENTER);
-  const int sp = clock.indexOf(' ');  // "9:41 AM": big digits, Bold AM / PM beside them, the pair centred (Figma 01)
-  if (sp < 0) { ui_text(F_X120, clock, W / 2, 144, 126, AL_CENTER); return; }  // "--:--" before the clock is set
-  const String hm = clock.substring(0, sp), ap = clock.substring(sp + 1);
-  const int wd = ui_width(F_X120, hm), x = W / 2 - (wd + 10 + ui_width(F_B35, ap)) / 2;
-  ui_text(F_X120, hm, x, 144, 126);
-  ui_text(F_B35, ap, x + wd + 10, 210, 46);
-}
-
-inline void home_weather() {
-  ui_card(40, 288, 400, 143, 16, 3);
-  const String units = cfg_get("units", "C") == "F" ? "°F" : "°";
-  if (g_wx.ok) {
-    const WxInfo wi = wx_info(g_wx.code);
-    ui_icon(wx_icon(wi.icon), 61, 336);
-    ui_text(F_B25, wi.label, 121, 309, 33);
-    ui_text(F_R25, TR("H ", "C ") + String(lroundf(g_wx.hi)) + TR("°  L ", "°  T ") + String(lroundf(g_wx.lo)) + "°", 121, 344, 33);
-    ui_text(F_X48, String(lroundf(g_wx.temp)) + "°", 419, 328, 63, AL_RIGHT);
-  } else {
-    ui_icon(ICON_WX_CLOUD, 61, 336);
-    ui_text(F_B25, TR("Offline", "Ngoại tuyến"), 121, 309, 33);
-    ui_text(F_R25, TR("No weather yet", "Chưa có thời tiết"), 121, 344, 33);
-  }
-  ui_text(F_R25, cfg_get("city"), 121, 377, 33);
-}
-
-inline void home_indoor(const String &temp, const String &hum) {
-  ui_card(40, 445, 193, 102, 12, 2);
-  ui_icon(ICON_THERMO, 58, 479);
-  ui_text(F_X28, temp, 104, 461, 37);
-  ui_text(F_R25, TR("Indoor", "Phòng"), 104, 498, 33);
-  ui_card(247, 445, 193, 102, 12, 2);
-  ui_icon(ICON_DROP, 265, 479);
-  ui_text(F_X28, hum, 311, 461, 37);
-  ui_text(F_R25, TR("Humidity", "Độ ẩm"), 311, 498, 33);
-}
-
-inline int today_count() { return tn_up() ? todo_due_today(g_tasks, now_key()) : -1; }  // -1 = on the card, and it is out
-
-inline void home_today(int n) {  // or the Focus running now
-  g_shown.focus = focus_home();
-  ui_card(40, 561, 400, 72, 12, 2);
-  ui_icon(n > 0 || g_shown.focus.length() ? ICON_CHECKLIST : ICON_CHECK_CIRCLE, 58, 584);
-  const String &f = g_shown.focus;
-  if (f.length() && ui_width(F_X30, f) > 296) ui_text(F_X25, ui_fit(F_X25, f, 296), 96, 580, 33);  // a long one (Vietnamese) a size smaller
-  else ui_text(F_X30, f.length() ? f : n < 0 ? TR("No microSD card", "Không có thẻ SD") : n == 0 ? TR("No tasks today", "Không có việc") : String(n) + TR(n == 1 ? " task today" : " tasks today", " việc hôm nay"), 96, 577, 40);
-  ui_icon(ICON_CHEV, 402, 584);
-}
-
-inline void draw_home() {
-  display.fillScreen(PAPER);
-  g_shown.battery = ui_battery_pct();
-  g_shown.wifi = ui_online();
-  g_shown.plugged = g_plugged;
-  ui_status_bar(g_shown.battery);
-  const String name = cfg_get("name");
-  ui_text(F_B35, name.length() ? TR("Hello, ", "Xin chào, ") + name : TR("Hello", "Xin chào"), W / 2, 58, 46, AL_CENTER);
-  g_shown.clock = now_clock(&g_shown.date);
-  home_clock(g_shown.date, g_shown.clock);
-  home_weather();
-  g_shown.wxAt = g_wx.at;
-  read_indoor(g_shown.indoor, g_shown.humidity);
-  home_indoor(g_shown.indoor, g_shown.humidity);
-  home_today(g_shown.today = today_count());
-  ui_page_counter("1/3");
-}
-
-// Partial updates for Home: clock each minute, weather on fetch, indoor/battery/Wi-Fi on change.
-inline void home_tick() {
-  String date;
-  const String clock = now_clock(&date);
-  if (clock == g_shown.clock && date == g_shown.date && g_wx.at == g_shown.wxAt &&
-      bool(digitalRead(PIN_USB_PRESENT)) == g_shown.plugged && ui_online() == g_shown.wifi)
-    return;  // checked often, acts once a minute (or on plug/unplug, Wi-Fi up/down)
-
-  // Asleep: partial updates don't count toward the ghost-clearing full refresh; one full refresh on the hour instead.
-  const int sp = clock.indexOf(' ');  // "9:41 AM"; "--:--" has none
-  const bool hourly = g_asleep && clock != g_shown.clock && sp > 0 && clock.substring(sp - 3, sp) == ":00";
-  const int every = g_asleep ? INT_MAX : FULL_EVERY;
-  auto part = [&](int x, int y, int w, int h) { if (!hourly) ui_partial(x, y, w, h, every); };
-  if (clock != g_shown.clock || date != g_shown.date) {
-    g_shown.clock = clock; g_shown.date = date;
-    home_clock(date, clock);
-    part(0, 104, W, 176);
-    const int n = today_count();  // a task's day can arrive at midnight
-    if (n != g_shown.today || focus_home() != g_shown.focus) { home_today(g_shown.today = n); part(40, 561, 400, 72); }
-  }
-  if (g_wx.at != g_shown.wxAt) {
-    g_shown.wxAt = g_wx.at;
-    home_weather();
-    part(40, 288, 400, 143);
-  }
-  String temp, hum;
-  if (g_asleep && !(sp > 0 && clock[sp - 1] == '0')) temp = g_shown.indoor, hum = g_shown.humidity;  // asleep: every 10 min (one refresh less a minute)
-  else read_indoor(temp, hum);
-  if (temp != g_shown.indoor || hum != g_shown.humidity) {
-    g_shown.indoor = temp; g_shown.humidity = hum;
-    home_indoor(temp, hum);
-    part(40, 445, 400, 102);
-  }
-  const int pct = ui_battery_pct();
-  const bool wifi = ui_online();
-  if (pct != g_shown.battery || wifi != g_shown.wifi || g_plugged != g_shown.plugged) {
-    g_shown.battery = pct; g_shown.wifi = wifi; g_shown.plugged = g_plugged;
-    ui_status_bar(pct);
-    part(0, 0, W, 40);
-  }
-  if (hourly) ui_full();
-}
-
 // ---------- Apps (01a page 1, 01g page 2) ----------
 struct Tile { int x, y; const Icon *icon; const char *label, *vi; bool later; };  // later: Phase 3, not built yet
 inline const Tile TILES[] = {
@@ -187,7 +37,10 @@ inline const Tile TILES[] = {
   {40, 306, &ICON_APP_GEAR, "Settings", "Cài đặt", false},     {250, 306, &ICON_APP_BOOK, "Reader", "Đọc", false},
   {40, 486, &ICON_APP_USAGE, "AI Usage", "Mức dùng AI", false}, {250, 486, &ICON_APP_BAMBU, "Bambu Lab", "Bambu Lab", false},
 };
-inline const Tile TILES2[] = {{40, 126, &ICON_APP_HOME, "Home", "Nhà", true}};
+inline const Tile TILES2[] = {
+  {40, 126, &ICON_APP_HOMEPAGE, "Homepage", "Trang chủ", false},
+  {250, 126, &ICON_APP_HOME, "Home", "Nhà", true},
+};
 
 inline void draw_apps(bool second = false) {
   display.fillScreen(PAPER);
@@ -210,9 +63,11 @@ inline void draw_apps(bool second = false) {
   ui_page_counter(second ? "3/3" : "2/3");
 }
 
-inline int apps_hit(int x, int y) {
-  for (int i = 0; i < int(sizeof TILES / sizeof TILES[0]); i++)
-    if (x >= TILES[i].x && x < TILES[i].x + 190 && y >= TILES[i].y && y < TILES[i].y + 160) return i;
+inline int apps_hit(int x, int y, bool second = false) {
+  const Tile *ts = second ? TILES2 : TILES;
+  const int n = second ? int(std::size(TILES2)) : int(std::size(TILES));
+  for (int i = 0; i < n; i++)
+    if (!ts[i].later && x >= ts[i].x && x < ts[i].x + 190 && y >= ts[i].y && y < ts[i].y + 160) return i;
   return -1;
 }
 
@@ -356,6 +211,8 @@ inline void draw_screen() {
     case SCR_HOME: draw_home(); break;
     case SCR_APPS: draw_apps(); break;
     case SCR_APPS2: draw_apps(true); break;
+    case SCR_HOMEPAGE: draw_homepage(); break;
+    case SCR_HOMEART: draw_homeart(); break;
     case SCR_USAGE: draw_usage(); break;
     case SCR_USPAIR: draw_uspair(false); break;
     case SCR_USCONFIRM: draw_uspair(true); break;
@@ -1070,6 +927,12 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
   }
   else if (g_screen == SCR_RDFONT) loop_page(g_rdFontPage, rdfont_pages(), d);
   else if (g_screen == SCR_BBLIST) loop_page(g_bbListPage, bb_list_pages(), d);
+  else if (g_screen == SCR_HOMEPAGE) loop_page(g_hpPage, HL_COUNT, d);
+  else if (g_screen == SCR_HOMEART) {
+    const bool was = homeart_dithered(g_artPage);
+    loop_page(g_artPage, HA_COUNT, d);
+    if (was || homeart_dithered(g_artPage)) { g_redraw = false; show(SCR_HOMEART); }  // full refresh avoids dither ghosting
+  }
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }  // any move closes the menu
   else if (g_screen == SCR_BOOK) book_turn(d);
   else return false;
@@ -1088,12 +951,15 @@ inline void back() {  // an app's first screen goes nowhere: Apps is the swipe u
   else if (g_screen == SCR_BBLIST) go(SCR_BAMBU);
   else if (g_usFromInt && us_screen(g_screen)) { g_usFromInt = false; go(SCR_INTEG); }  // 10g from Add a Mac
   else if (g_screen == SCR_APPS2) go(SCR_APPS);
+  else if (g_screen == SCR_HOMEPAGE) go(SCR_APPS2);
+  else if (g_screen == SCR_HOMEART) go(SCR_HOMEPAGE);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
   else if (g_screen == SCR_CONTENTS) go(SCR_BOOK);
   else if (g_screen == SCR_RDFONT) { hw_beep(); font_back(); }
 }
 inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE ||
+                                     g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART ||
                                      (g_screen == SCR_BBLIST && bb_list_pages() > 1); }  // 09h: one page = DOWN goes back  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
 // 02f: UP / DOWN are +5 / -5 (not on the Timer); 04p: they change the value tapped last; 02f4: any button stops it.
 inline bool focus_buttons(int d) {
@@ -1305,15 +1171,17 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
   }
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
-  if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
+  if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
                 g_screen == SCR_FOCUS || g_screen == SCR_WORKDAY || g_screen == SCR_FOCUSSET ||
                 g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_BBLIST || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
     if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
+    else if (dx > 0 && g_screen == SCR_HOMEPAGE && g_hpPage > 0) scrolls(-1);
+    else if (dx > 0 && g_screen == SCR_HOMEART && g_artPage > 0) scrolls(-1);
     else if (dx > 0) back();
     else if (g_screen == SCR_TODO && g_view == TV_DAY && today_num() >= 0 && !g_dayList) { hw_beep(); g_dayList = true; g_dayPage = 0; g_redraw = true; }  // 02d -> 02d2
     else if (g_screen == SCR_HOME) go(SCR_APPS);
     else if (g_screen == SCR_APPS) go(SCR_APPS2);
-    else if (g_screen == SCR_USAGE) scrolls(1);  // next page: Claude -> Codex
+    else if (g_screen == SCR_USAGE || g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART) scrolls(1);  // next page
     return;
   }
   switch (g_screen) {
@@ -1380,9 +1248,12 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       if (in(x0, y0, 40, 705, 193, 79)) { hw_beep(); integ_remove(); }
       else if (in(x0, y0, 247, 705, 193, 79)) go(SCR_INTEG);
       return;
-    case SCR_HOME:
-      if (in(x0, y0, 40, 561, 400, 72)) { hw_beep(); fr_on(g_run) ? open_focus() : open_todo(); }
+    case SCR_HOME: {
+      const HomeTap ht = home_hit(x0, y0);
+      if (ht == HT_TODO) { hw_beep(); fr_on(g_run) ? open_focus() : open_todo(); }
+      else if (ht == HT_NOTES) { hw_beep(); open_notes(); }
       return;
+    }
     case SCR_APPS: {
       const int t = apps_hit(x0, y0);
       if (t == 0) { hw_beep(); open_todo(); }
@@ -1393,6 +1264,31 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (t == 5) { hw_beep(); open_bambu(); }
       return;
     }
+    case SCR_APPS2:
+      if (apps_hit(x0, y0, true) == 0) { hw_beep(); g_hpPage = g_homeLayout; show(SCR_HOMEPAGE); }
+      return;
+    case SCR_HOMEPAGE:
+      if (top_right(x0, y0)) go(SCR_APPS2);
+      else if (in(x0, y0, 0, 260, 96, 160)) scrolls(-1);
+      else if (in(x0, y0, 384, 260, 96, 160)) scrolls(1);
+      else if (in(x0, y0, 40, 660, 400, 72) || in(x0, y0, 108, 134, 264, 412)) {
+        hw_beep();
+        if (g_hpPage == HL_STICKY) { g_artPage = g_homeArt; show(SCR_HOMEART); }
+        else { g_homeLayout = HomeLayout(g_hpPage); home_cfg_save(); show(SCR_HOME); }
+      }
+      return;
+    case SCR_HOMEART:
+      if (top_right(x0, y0)) go(SCR_HOMEPAGE);
+      else if (in(x0, y0, 0, 535, 100, 95)) scrolls(-1);
+      else if (in(x0, y0, 380, 535, 100, 95)) scrolls(1);
+      else if (in(x0, y0, 40, 660, 400, 72)) {
+        hw_beep();
+        g_homeLayout = HL_STICKY;
+        g_homeArt = HomeArt(g_artPage);
+        home_cfg_save();
+        show(SCR_HOME);
+      }
+      return;
     case SCR_USAGE:
       if (us_hit(g_usBtnA, x0, y0) && g_usGemTab != 0) { hw_beep(); g_usGemTab = 0; draw_screen(); ui_partial(0, 0, display.width(), display.height()); }
       else if (us_hit(g_usBtnB, x0, y0) && g_usGemTab != 1) { hw_beep(); g_usGemTab = 1; draw_screen(); ui_partial(0, 0, display.width(), display.height()); }

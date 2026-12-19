@@ -25,6 +25,7 @@ void setup() {
   g_vi = cfg_get("lang") == "vi";     // Settings › Language & Font › System Language
   g_sleepMin = cfg_get("sleep_min", "2").toInt();  // Settings › Configuration › Auto-sleep, 0 = Never
   focus_cfg_load();  // 04p Focus settings
+  home_cfg_load();   // Homepage layout & Paper Sticky art
   hw_beep();
   if (!display.begin()) Serial.println(display.lastResult().message);
   display.setRotation(1);  // portrait, confirmed upright on the real panel
