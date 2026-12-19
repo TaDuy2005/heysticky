@@ -84,7 +84,8 @@ Screens below are from the Figma design; the photo above is the real device.
 
 <table>
 <tr>
-<td width="220"><img src="assets/screens/todo.png" alt="To-do list" width="200"></td>
+<td width="220"><img src="assets/screens/todo.png" alt="To-do Day timeline" width="200"><br><br>
+<img src="assets/screens/todo-list.png" alt="To-do Day list" width="200"></td>
 <td><b>To-do &amp; Focus.</b> Day (timeline and flat list), Week and All views, with Pomodoro, Timer and Countdown
 focus sessions and a Workday summary. Tap a box to tick it, a title to open it. Tasks can have a deadline and keep when
 they were created. Stand the Sticky on its long edge and the lists, a task, Focus and Workday turn horizontal: Day puts
