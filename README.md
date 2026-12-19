@@ -85,9 +85,10 @@ Screens below are from the Figma design; the photo above is the real device.
 <table>
 <tr>
 <td width="220"><img src="assets/screens/todo.png" alt="To-do list" width="200"></td>
-<td><b>To-do.</b> Tap a box to tick it, a title to open it. Tasks can have a deadline and keep when they were created.
-Stand the Sticky on its long edge and the lists, a task, Focus and Workday turn horizontal: Day puts its timeline on the
-right, Week shows seven day cards, All two columns.</td>
+<td><b>To-do &amp; Focus.</b> Day (timeline and flat list), Week and All views, with Pomodoro, Timer and Countdown
+focus sessions and a Workday summary. Tap a box to tick it, a title to open it. Tasks can have a deadline and keep when
+they were created. Stand the Sticky on its long edge and the lists, a task, Focus and Workday turn horizontal: Day puts
+its timeline on the right, Week shows seven day cards, All two columns.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/todo-deadline.png" alt="Task with deadline" width="200"></td>
@@ -188,6 +189,7 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Reader menu (Contents, Font, Text size, Library) | Tap the middle of the page |
 | Tick a to-do | Tap its box |
 | Open a to-do | Tap its title |
+| Day list / Day timeline (To-do) | On Day, swipe right-to-left for the flat list; swipe left-to-right or press DOWN to return |
 | Talk to AI | Hold the top button while you speak (up to 60 s), then let go |
 | Wake from sleep | Press the top button |
 | Turn off | Hold UP + DOWN together for 3 s |
