@@ -125,11 +125,11 @@ inline int now_min() { const String n = now_key(); return n.length() ? n.substri
 inline int day_sec() { return g_daySec >= 0 ? g_daySec : view_day() == today_num() ? now_min() / 480 : 1; }
 inline String hour_ampm(int h) { return String((h + 11) % 12 + 1) + (h < 12 ? " AM" : " PM"); }
 
-// The Overdue bar (portrait one line across, landscape two lines in the left column): the first overdue task and its Today box.
+// The Overdue bar (one line across in portrait or wide landscape, two lines in the landscape left column): the first overdue task and its Today box.
 inline int g_ovd[4] = {40, OVD_Y, 400, 44};  // the bar now, for taps
-inline void day_overdue(int n) {
-  const bool L = landscape();
-  const int x = 40, y = L ? 164 : OVD_Y, w = L ? 290 : 400, h = L ? 64 : 44;
+inline void day_overdue(int n, bool wide = false) {
+  const bool two = landscape() && !wide;
+  const int x = 40, y = two ? 164 : wide ? 152 : OVD_Y, w = two ? 290 : display.width() - 80, h = two ? 64 : 44;
   g_ovd[0] = x; g_ovd[1] = y; g_ovd[2] = w; g_ovd[3] = h;
   display.fillRoundRect(x, y, w, h, 8, INK);
   const String more = n > 1 ? " +" + String(n - 1) : String("");
@@ -137,7 +137,7 @@ inline void day_overdue(int n) {
   const int bw = max(72, ui_width(F_B20, td) + 16);
   g_todayX = x + w - 8 - bw;
   const int by = y + (h - 32) / 2;
-  if (L) {
+  if (two) {
     ui_text(F_B20, TR("Overdue", "Quá hạn"), 56, y + 6, 26, AL_LEFT, PAPER, INK);
     ui_text(F_B20, ui_fit(F_B20, g_tasks[g_overdue].text, g_todayX - 64 - ui_width(F_B20, more)) + more, 56, y + 32, 26, AL_LEFT, PAPER, INK);
   } else {
@@ -186,23 +186,25 @@ inline void draw_day() {
   const int nowMin = now_min(), sec = day_sec(), s0 = sec * 480;
   std::vector<int> timed, any;
   day_tasks(day, timed, any);
-  if (L) {
+  const bool noAny = any.empty(), wide = L && noAny;  // no All day or Other: stretch the timeline to fill the space
+  if (L && !wide) {
     ui_text(F_X32, String(day3(weekday(day))) + ", " + d_mon(day), 40, 108, 42);
     ui_text(F_R25, day_count(day), 330, 112, 33, AL_RIGHT);
   } else {
-    ui_text(F_X32, day_title(day), 40, 100, 42);
-    ui_text(F_R25, day_count(day), 440, 104, 33, AL_RIGHT);
+    ui_text(F_X32, ui_fit(F_X32, day_title(day), display.width() - 80), 40, 100, 42);
+    ui_text(F_R25, day_count(day), display.width() - 40, 104, 33, AL_RIGHT);
   }
   g_overdue = -1;
   if (day == today) {
     int n = 0;
     for (int i : todo_order(g_tasks))
       if (!g_tasks[i].done && g_tasks[i].due.length() && due_day(g_tasks[i]) < today) { if (g_overdue < 0) g_overdue = i; n++; }
-    if (g_overdue >= 0) day_overdue(n);
+    if (g_overdue >= 0) day_overdue(n, wide);
   }
   // The ruler: a label each hour, AM / PM on the first and last; a tick each half hour.
-  const int top = L ? 120 : g_overdue >= 0 ? RULER_Y : RULER_TOP, end = L ? 456 : RULER_END, span = end - top;  // 54 px an hour, 61 without the bar, 42 turned
-  const int rx = L ? 412 : 100, rowX = L ? 446 : 134, right = L ? 760 : 440;  // ruler, rows, right edge
+  const int top = wide ? (g_overdue >= 0 ? 212 : 160) : L ? 120 : (g_overdue >= 0 ? RULER_Y : RULER_TOP);
+  const int end = L ? 456 : noAny ? 758 : RULER_END, span = end - top;
+  const int rx = L && !wide ? 412 : 100, rowX = L && !wide ? 446 : 134, right = L ? 760 : 440;  // ruler, rows, right edge
   auto at_y = [&](int m) { return top + (m - s0) * span / 480; };
   display.fillRect(rx, top, 3, span + 1, INK);
   for (int h = 0; h <= 8; h++) {
@@ -234,6 +236,10 @@ inline void draw_day() {
   if (live) {  // now: a tag over the hour labels
     display.fillRoundRect(rx - 70, ny - 13, 68, 26, 4, INK);
     ui_text(F_B20, hm_short(nowMin), rx - 36, ny - 13, 26, AL_CENTER, PAPER, INK);
+  }
+  if (noAny) {
+    if (!L && more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, end + 10, 26);
+    return;
   }
   int nd = 0;  // any lists the date-only ones (All day) first, then the undated (Other)
   while (nd < int(any.size()) && g_tasks[any[nd]].due.length()) nd++;
