@@ -114,7 +114,7 @@ inline void ui_status_bar(int pct) {
 
 inline bool landscape() { return display.width() > display.height(); }  // turned on its long edge (800 x 480)
 
-inline void ui_page_counter(const String &s) { ui_text(F_R20, s, W / 2, 758, 26, AL_CENTER); }
+inline void ui_page_counter(const String &s) { ui_text(F_R20, s, display.width() / 2, landscape() ? 442 : 758, 26, AL_CENTER); }
 
 // Figma TopBar: title left, small action right (Cancel, Clear, "4 left"), 3 px rule under it.
 inline void ui_topbar(const String &title, const String &right) {

@@ -455,6 +455,8 @@ inline void open_todo() {
   g_todoPage = 0;
   g_day = -1;
   g_daySec = -1;
+  g_dayList = false;
+  g_dayPage = 0;
   if (g_tnCard && !g_sdOk && sd_inserted()) draw_sd_loading(false);
   if (tn_up() || todo_retry()) show(SCR_TODO);
   else nosd(false);
@@ -606,13 +608,13 @@ inline bool live_screen() { return g_screen == SCR_TODO || g_screen == SCR_FOCUS
 inline String live_face() {
   if (g_screen == SCR_FOCUS) return focus_face();
   if (g_screen == SCR_WORKDAY) return now_key();
-  if (g_screen == SCR_TODO && g_view == TV_DAY) return now_key().substring(0, 15);  // the now pointer moves every 10 min
+  if (g_screen == SCR_TODO && g_view == TV_DAY && !g_dayList) return now_key().substring(0, 15);  // the now pointer moves every 10 min
   return now_key().substring(0, 10);
 }
 inline bool live_changed() {
   static int at = -1;
   static String face;
-  const int here = live_screen() ? g_screen * 4 + g_view : -1;
+  const int here = live_screen() ? g_screen * 8 + g_view * 2 + g_dayList : -1;
   const String f = here < 0 ? String("") : live_face();
   const bool changed = here == at && f != face;
   at = here;
@@ -768,11 +770,13 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title opens 02e
   const int tab = todo_tab_at(x, y);
   if (tab == 3) { hw_beep(); open_focus(); return; }  // shown while a Focus runs
   if (tab >= 0) {
-    if (tab == g_view && g_day < 0) return;
+    if (tab == g_view && g_day < 0 && !g_dayList) return;
     hw_beep();
     g_view = TodoView(tab);
     g_day = -1;  // a tab goes back to today
     g_daySec = -1;
+    g_dayList = false;
+    g_dayPage = 0;
     g_todoPage = 0;
     g_redraw = true;
     return;
@@ -785,6 +789,8 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title opens 02e
     hw_beep();
     g_day = monday_of(view_day()) + i;
     g_daySec = -1;
+    g_dayList = false;
+    g_dayPage = 0;
     g_view = TV_DAY;
     g_redraw = true;
     return;
@@ -799,15 +805,6 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title opens 02e
     Task &t = g_tasks[g_overdue];  // Today: the overdue task moves to today, at the same time
     t.due = now_key().substring(0, 10) + t.due.substring(10);
     if (!todo_save()) { nosd(false); return; }
-    g_redraw = true;
-    return;
-  }
-  if (g_view == TV_DAY && g_moreY >= 0 && in(x, y, 40, g_moreY - 4, landscape() ? 290 : 400, 40)) {  // +N more: All, at Other or the All day group
-    hw_beep();
-    g_jump = g_moreGroup;
-    g_view = TV_ALL;
-    g_day = -1;
-    g_todoPage = 0;
     g_redraw = true;
     return;
   }
@@ -1052,6 +1049,7 @@ inline void scroll_by(int &top, int max, int step, int d) {
 inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; false = this screen doesn't scroll
   if (g_screen == SCR_TODO && (g_view == TV_ALL || today_num() < 0)) loop_page(g_todoPage, g_todoPages, d);
   else if (g_screen == SCR_TODO && g_view == TV_WEEK) { hw_beep(); g_day = view_day() + 7 * d; g_redraw = true; }  // next / last week
+  else if (g_screen == SCR_TODO && g_dayList) loop_page(g_dayPage, g_dayPages, d);  // 02d2: list pages
   else if (g_screen == SCR_TODO) {  // Day: the next / earlier 8 hours, on into the next / last day
     const int s = day_sec() + d;
     g_day = view_day() + (s > 2) - (s < 0);
@@ -1082,6 +1080,7 @@ inline void back() {  // an app's first screen goes nowhere: Apps is the swipe u
   if (g_screen == SCR_FILES && g_dir != "/") { g_dir = sd_parent(g_dir); g_filesTop = 0; sd_dir_scan(); go(SCR_FILES); }  // up one folder
   else if (settings_screen(g_screen) && g_screen != SCR_SETTINGS) go(settings_parent());
   else if (g_screen == SCR_APPS) go(SCR_HOME);
+  else if (g_screen == SCR_TODO && g_view == TV_DAY && g_dayList) { hw_beep(); g_dayList = false; g_redraw = true; }  // 02d2 -> 02d
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
   else if (g_screen == SCR_FOCUS || g_screen == SCR_WORKDAY) { hw_beep(); open_todo(); }  // the Focus goes on
   else if (g_screen == SCR_FOCUSSET) go(SCR_TASK);
@@ -1311,6 +1310,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
                 g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_BBLIST || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
     if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
     else if (dx > 0) back();
+    else if (g_screen == SCR_TODO && g_view == TV_DAY && today_num() >= 0 && !g_dayList) { hw_beep(); g_dayList = true; g_dayPage = 0; g_redraw = true; }  // 02d -> 02d2
     else if (g_screen == SCR_HOME) go(SCR_APPS);
     else if (g_screen == SCR_APPS) go(SCR_APPS2);
     else if (g_screen == SCR_USAGE) scrolls(1);  // next page: Claude -> Codex

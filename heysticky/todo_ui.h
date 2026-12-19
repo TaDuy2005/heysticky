@@ -29,15 +29,15 @@ enum TodoView : uint8_t { TV_DAY, TV_WEEK, TV_ALL };
 inline TodoView g_view = TV_DAY;
 inline long g_day = -1;          // the day Day shows (and whose week Week shows); -1 = today
 inline int g_daySec = -1;       // 02d: which 8 hours show (0 night, 1 day, 2 evening); -1 = the ones with now in them
+inline bool g_dayList = false;  // 02d2: flat list of the day's tasks (swipe right-to-left from 02d)
+inline int g_dayPage = 0, g_dayPages = 1;  // 02d2 pages (10 tasks each)
 inline bool g_fold[6] = {false, false, false, false, false, true};  // 02a: folded groups (Done starts folded)
 struct HeadHit { int16_t y, x; int8_t g; };
 inline std::vector<HeadHit> g_heads;  // 02a group headers on the panel now
 inline int g_overdue = -1;       // 02d: the task on the Overdue bar
 inline int g_todayX = 360;       // ...and its Today box (moves it to today)
 inline int g_tabX[5], g_tabN = 3;  // tab edges, for taps; a 4th tab (Focus) while one runs
-inline int g_jump = -1;          // 02a: open on this group's page, unfolded (Day's Overdue bar, +N more); -1 = none
-inline int g_moreY = -1;         // 02d: the +N more line, for taps; -1 = none
-inline int g_moreGroup = 4;      // ...and the 02a group it opens (Other, or the All day tasks' group)
+inline int g_jump = -1;          // 02a: open on this group's page, unfolded (Day's Overdue bar); -1 = none
 constexpr int TAB_Y = 50, TAB_H = 44;
 constexpr int OVD_Y = 156, RULER_Y = 222, RULER_TOP = 166, RULER_END = 654, OTHER_Y = 678,  // ruler from RULER_Y under the Overdue bar, else RULER_TOP
               WEEK_Y = 198, WEEK_PITCH = 76, ALL_TOP = 190, ALL_BOTTOM = 746,
@@ -147,19 +147,12 @@ inline void day_overdue(int n) {
   ui_text(F_B20, td, g_todayX + bw / 2, by + 3, 26, AL_CENTER);
 }
 
-// The 02a group a day's All day tasks sit in (+N more opens it).
-inline int day_group(long day) {
-  const long today = today_num();
-  return day < today ? 0 : day == today ? 1 : day <= monday_of(today) + 6 ? 2 : 3;
-}
-
 // Landscape 02d, left column under the Overdue bar (or in its place): All day, then Other while there is room
 // (none left for it: Other hides); a group that runs out of room ends with +N more, as do timed rows below the ruler.
 inline void day_groups_land(const std::vector<int> &any, int nd, int more) {
   constexpr int BOT = 466, X = 40, TW = 250;
   int y = g_overdue >= 0 ? 244 : 164, moreY = -1;
-  g_moreGroup = nd ? day_group(view_day()) : 4;
-  auto group = [&](int from, int to, const String &name, int gi) {
+  auto group = [&](int from, int to, const String &name) {
     const int n = to - from;
     if (!n || y + 32 + 33 > BOT) return false;  // no room for its header and a row: hidden
     int fit = n;
@@ -173,16 +166,14 @@ inline void day_groups_land(const std::vector<int> &any, int nd, int more) {
       row_hit(ty - 3, 38, any[from + k], X + 34, X, X + 40 + TW);
     }
     const int last = y + 32 + 38 * (fit - 1);
-    if (fit < n) { more += n - fit; g_moreGroup = gi; moreY = last + 42; return false; }
+    if (fit < n) { more += n - fit; moreY = last + 42; return false; }
     y = last + 38 + 12;
     moreY = last + 42;
     return true;
   };
-  bool on = group(0, nd, TR("All day", "Cả ngày"), g_moreGroup);
-  if (on) on = group(nd, any.size(), TR("Other", "Khác"), 4);
+  if (group(0, nd, TR("All day", "Cả ngày"))) group(nd, any.size(), TR("Other", "Khác"));
   if (!more) return;
   if (moreY < 0) moreY = y;  // no group shown: the line alone
-  g_moreY = moreY - 4;
   ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), X + 40, moreY, 26);
 }
 
@@ -251,15 +242,55 @@ inline void draw_day() {
   const int rows = min(2, int(any.size()));
   more += int(any.size()) - rows;
   if (rows) ui_text(F_B20, nd ? TR("All day", "Cả ngày") : TR("Other", "Khác"), 40, OTHER_Y + 4, 26);
-  g_moreGroup = !nd ? 4 : day_group(day);
   for (int k = 0; k < rows; k++) {
     const int y = OTHER_Y + 38 * k;
     checkbox(136, y + 2, 28, g_tasks[any[k]].done);
     task_title(g_tasks[any[k]], F_B25, 176, y, 264);
     row_hit(y - 3, 38, any[k], 172);
   }
-  g_moreY = more ? OTHER_Y + 38 * rows : -1;  // a tap opens All at g_moreGroup
-  if (more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, g_moreY + 4, 26);
+  if (more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, OTHER_Y + 38 * rows + 4, 26);
+}
+
+// 02d2: flat list of the day's tasks (untimed first, then timed); progress bar + done/total; 10 per page (2x5 turned).
+inline void draw_day_list() {
+  const bool L = landscape();
+  const long day = view_day();
+  std::vector<int> timed, any, list;
+  day_tasks(day, timed, any);
+  list.reserve(any.size() + timed.size());
+  list.insert(list.end(), any.begin(), any.end());
+  list.insert(list.end(), timed.begin(), timed.end());
+  int done = 0;
+  for (int i : list) done += g_tasks[i].done;
+  const int total = int(list.size()), rw = display.width() - 80;
+  ui_text(F_X32, ui_fit(F_X32, day_title(day), rw), 40, 100, 42);
+  const int py = L ? 146 : 148;
+  const int cw = ui_text(F_R25, String(done) + "/" + total, 40 + rw, py, 33, AL_RIGHT);
+  const int barW = rw - cw - 16, barY = py + (33 - 16) / 2;
+  ui_card(40, barY, barW, 16, 8, 2);
+  if (total > 0 && done > 0) display.fillRoundRect(40, barY, max(16, barW * done / total), 16, 8, INK);
+  if (!total) {
+    g_dayPages = 1;
+    g_dayPage = 0;
+    ui_text(F_R25, TR("Nothing planned", "Chưa có việc"), display.width() / 2, L ? 290 : 420, 33, AL_CENTER);
+    return;
+  }
+  constexpr int PER = 10;
+  g_dayPages = (total + PER - 1) / PER;
+  g_dayPage = constrain(g_dayPage, 0, g_dayPages - 1);
+  const int from = g_dayPage * PER, to = min(total, from + PER);
+  const int colW = L ? ALL_COL_W : 400, y0 = L ? 196 : 198, pitch = L ? 46 : 52;
+  for (int k = from; k < to; k++) {
+    const int j = k - from, x = L && j >= 5 ? 420 : 40, y = y0 + (L ? j % 5 : j) * pitch;
+    const Task &t = g_tasks[list[k]];
+    const int m = due_min(t);
+    const String at = m >= 0 ? hm12(m) : String("");
+    checkbox(x, y + 2, 28, t.done);
+    const int tw = at.length() ? ui_text(F_R20, at, x + colW, y + 4, 26, AL_RIGHT) + 10 : 0;
+    task_title(t, F_B25, x + 40, y, colW - 40 - tw);
+    row_hit(y - 6, pitch, list[k], x + 36, x, x + colW);
+  }
+  if (g_dayPages > 1) ui_page_counter(String(g_dayPage + 1) + "/" + g_dayPages);
 }
 
 // 02w: Monday to Sunday, a box per task (filled = done); today's row black. A tap opens that day.
@@ -357,7 +388,7 @@ inline void draw_all() {
   static const char *const EN[] = {"Overdue", "Today", "This week", "Later", "Other", "Done"},
                     *const VI[] = {"Quá hạn", "Hôm nay", "Tuần này", "Sau này", "Khác", "Đã xong"};
   const bool L = landscape();
-  const int bottom = L ? 466 : ALL_BOTTOM, cw = L ? ALL_COL_W : 400;  // column width
+  const int bottom = L ? 436 : ALL_BOTTOM, cw = L ? ALL_COL_W : 400;  // column width
   ui_text(F_X32, TR("All to-dos", "Tất cả việc"), 40, 100, 42);
   ui_text(F_R20, String(open) + TR(" to do, ", " việc, ") + (n - open) + TR(" done", " xong"), 40, 146, 26);
   stats_icon(L ? 734 : 414, 123 - 13);  // right, centred on the two lines; opens 02t
@@ -409,9 +440,7 @@ inline void draw_all() {
   g_todoPages = page + 1;
   if (g_todoPage >= g_todoPages) { g_todoPage = g_todoPages - 1; draw_todo(); return; }  // rows deleted or folded since
   if (g_todoPages <= 1) return;
-  const String pg = String(g_todoPage + 1) + "/" + g_todoPages;
-  if (L) ui_text(F_R20, pg, 760, 146, 26, AL_RIGHT);  // turned: right of the sums
-  else ui_page_counter(pg);
+  ui_page_counter(String(g_todoPage + 1) + "/" + g_todoPages);
 }
 inline int todo_head_at(int x, int y) {
   const int cw = landscape() ? ALL_COL_W : 400;
@@ -425,7 +454,6 @@ inline void draw_todo() {
   g_rows.clear();
   g_heads.clear();
   g_overdue = -1;
-  g_moreY = -1;
   const TodoView v = today_num() < 0 ? TV_ALL : g_view;  // no clock yet: no today to show
   todo_tabs(v);
   bool any = false;
@@ -438,7 +466,7 @@ inline void draw_todo() {
     g_todoPages = 1;
     return;
   }
-  if (v == TV_DAY) draw_day();
+  if (v == TV_DAY) g_dayList ? draw_day_list() : draw_day();
   else if (v == TV_WEEK) draw_week();
   else draw_all();
 }
