@@ -624,7 +624,6 @@ inline bool live_changed() {
 inline bool settings_screen(Screen s) { return s >= SCR_SETTINGS || s == SCR_WEBSETUP; }
 inline Screen settings_parent() {  // DOWN / swipe right goes up one level
   switch (g_screen) {
-    case SCR_SETTINGS: return SCR_APPS;
     case SCR_TEMP: case SCR_SLEEP: return SCR_CONFIG;
     case SCR_SDCARD: return SCR_ABOUT;
     case SCR_FILES: case SCR_TNMOVE: case SCR_TNFAIL: return SCR_SDCARD;
@@ -1078,23 +1077,22 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
   else return false;
   return true;
 }
-inline void back() {
+inline void back() {  // an app's first screen goes nowhere: Apps is the swipe up from the bottom edge
   if (g_screen == SCR_INTINFO) return;  // 04n1: only its OK closes it
   if (g_screen == SCR_FILES && g_dir != "/") { g_dir = sd_parent(g_dir); g_filesTop = 0; sd_dir_scan(); go(SCR_FILES); }  // up one folder
-  else if (settings_screen(g_screen)) go(settings_parent());
-  else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
+  else if (settings_screen(g_screen) && g_screen != SCR_SETTINGS) go(settings_parent());
+  else if (g_screen == SCR_APPS) go(SCR_HOME);
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
   else if (g_screen == SCR_FOCUS || g_screen == SCR_WORKDAY) { hw_beep(); open_todo(); }  // the Focus goes on
   else if (g_screen == SCR_FOCUSSET) go(SCR_TASK);
   else if (g_screen == SCR_FRING) ring_stop();
   else if (g_screen == SCR_BBLIST) go(SCR_BAMBU);
   else if (g_usFromInt && us_screen(g_screen)) { g_usFromInt = false; go(SCR_INTEG); }  // 10g from Add a Mac
-  else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || g_screen == SCR_APPS2 || us_screen(g_screen)) go(SCR_APPS);
+  else if (g_screen == SCR_APPS2) go(SCR_APPS);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
   else if (g_screen == SCR_CONTENTS) go(SCR_BOOK);
   else if (g_screen == SCR_RDFONT) { hw_beep(); font_back(); }
-  else if (g_screen == SCR_LIBRARY || g_screen == SCR_RDNOSD) { rd::close(); go(SCR_APPS); }
 }
 inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE ||
                                      (g_screen == SCR_BBLIST && bb_list_pages() > 1); }  // 09h: one page = DOWN goes back  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)

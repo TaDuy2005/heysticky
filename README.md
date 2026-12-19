@@ -179,7 +179,7 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 |---|---|
 | Home | Press the top button |
 | Apps | Swipe up from the bottom edge |
-| Back | DOWN, or swipe left-to-right |
+| Back | DOWN, or swipe left-to-right (stops at an app's first screen; swipe up for Apps) |
 | Next / previous page (To-do, Notes) | Swipe up / down (pages loop) |
 | Apps page 2 (Home) | On Apps, swipe right-to-left or press UP |
 | Claude / Codex / Gemini page (AI Usage) | Swipe right-to-left or up / down, or DOWN / UP |
