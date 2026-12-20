@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack the 24 Poster wallpapers (wallpaper/sliced/*.png, tall 480x800 and wide 800x480) into heysticky/src/poster_art.h.
+"""Pack the Poster wallpapers (wallpaper/sliced/*.png, tall 480x800 and wide 800x480) into heysticky/src/poster_art.h.
 
 Run from the repo root:  /usr/bin/python3 tools/make_posters.py
 Each wallpaper becomes 1-bit, PackBits-compressed (poster.h unpacks it): tall, wide and a quarter-size one
@@ -21,7 +21,8 @@ MARGIN = 28      # calibration knob: px between the art and the note text, on ea
 GRID = 4         # the box search runs on a 4x4-pixel grid (any ink in a cell blocks it)
 SPECK = 12       # calibration knob: ink blobs smaller than this many cells across (snowflakes, petals, dots) don't block it
 
-GROUPS = [("everyday", "Everyday", "Hằng ngày"), ("xmas", "Christmas", "Giáng sinh"), ("lny", "Lunar New Year", "Tết")]
+GROUPS = [("everyday", "Everyday", "Hằng ngày"), ("xmas", "Christmas", "Giáng sinh"),
+          ("lny", "Lunar New Year", "Tết"), ("print3d", "3D Printing", "In 3D")]
 # file stem after "<group>_v_" -> name, Vietnamese name
 NAMES = {
     "01_held_down_by_cat": ("Held down by cat", "Mèo giữ giấy"),
@@ -48,6 +49,8 @@ NAMES = {
     "06_spring_blossom": ("Spring blossom", "Hoa xuân"),
     "07_kumquat_pot": ("Kumquat pot", "Chậu quất"),
     "08_firecracker_burst": ("Firecrackers", "Pháo hoa giấy"),
+    "01_bambu_p2s": ("P2S Printer", "Máy in P2S"),
+    "02_filament_stack": ("Filament stack", "Chồng cuộn nhựa"),
 }
 NOTE_BOX = {}  # "everyday_v_01_held_down_by_cat": (x, y, w, h) where the box search picks badly
 

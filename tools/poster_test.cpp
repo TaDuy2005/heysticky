@@ -18,7 +18,7 @@ int main() {
 
   // every wallpaper unpacks at all three sizes; its note boxes sit on the screen; ids are unique and found
   const int n = sizeof WALLPAPERS / sizeof WALLPAPERS[0];
-  assert(n == 24);
+  assert(n == 26);
   std::vector<uint8_t> buf(wp_bytes(480, 800));
   for (int i = 0; i < n; i++) {
     const Wallpaper &w = WALLPAPERS[i];
