@@ -1309,9 +1309,8 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       if (in(x0, y0, b.x, b.y, b.w, b.h)) go(SCR_WALLS);
       else if (in(x0, y0, u.x, u.y, u.w, u.h)) {  // Show on Poster (this task replaces the old one) / Remove from Poster
         hw_beep();
-        if (wall_in_use() == g_wallView) poster_clear();
-        else poster_set(g_tasks[g_ed.idx], g_wallView);
-        show(SCR_TASK);
+        if (wall_in_use() == g_wallView) { poster_clear(); show(SCR_TASK); }
+        else { poster_set(g_tasks[g_ed.idx], g_wallView); g_wallPick = false; open_poster(); }  // straight to 11 with it
       }
       return;
     }
