@@ -116,15 +116,51 @@ constexpr int OFF_LOW_PINS[] = {PIN_CHG_EN, PIN_TP_EN, PIN_TP_INT, PIN_TP_RST, P
   esp_deep_sleep_start();
 }
 
+// ---------- Deep sleep on the Poster (11): its art stays on the e-paper and nothing runs. A short top press wakes it
+// (a restart, back to the Poster); every DEEP_CHECK_US it wakes unseen to check the battery. ----------
+constexpr uint64_t DEEP_CHECK_US = 6ULL * 3600 * 1000000;  // calibration knob: battery check while in deep sleep
+static RTC_DATA_ATTR bool s_deepPoster = false;  // set going down; deep sleep keeps it, any other start clears it
+static RTC_DATA_ATTR int s_deepMah = 0;          // for the "[sleep] last" line after the restart
+static RTC_DATA_ATTR time_t s_deepAt = 0;
+static RTC_DATA_ATTR bool s_deepUsb = false;
+enum DeepWake : uint8_t { DW_NONE, DW_BUTTON, DW_CHECK };
+inline DeepWake g_deepWake = DW_NONE;  // power_on_check()
+
+[[noreturn]] inline void poster_deep_sleep() {
+  Serial.println("[sleep] deep sleep on the Poster until the top button");
+  Serial.flush();
+  touch_power(false);
+  s_deepPoster = true;
+  for (const int p : OFF_LOW_PINS) { pinMode(p, OUTPUT); digitalWrite(p, LOW); gpio_hold_en(gpio_num_t(p)); }
+  gpio_hold_en(gpio_num_t(PIN_POWER_HOLD));  // stays high: low cuts the power on battery
+  gpio_deep_sleep_hold_en();
+  const gpio_num_t top = gpio_num_t(PIN_BTN_TOP);
+  rtc_gpio_pullup_en(top);
+  rtc_gpio_pulldown_dis(top);
+  esp_sleep_enable_ext0_wakeup(top, 0);
+  esp_sleep_enable_timer_wakeup(DEEP_CHECK_US);
+  esp_deep_sleep_start();
+}
+inline String sleep_report(float h, bool usb, int mah0, int mah1) {
+  return usb ? String("[sleep] last: ") + String(h, 2) + " h on USB, no battery figure"
+             : String("[sleep] last: ") + String(h, 2) + " h, " + (mah0 - mah1) + " mAh, " + String(h > 0 ? (mah0 - mah1) / h : 0, 1) + " mA avg";
+}
+
 // First thing in setup(). Started by the button (on battery, or woken from USB off): only a 2 s top hold
 // turns it on; a tap, a touch or another button goes straight back off. USB plug-in, reset, flashing: on.
 inline void power_on_check() {
   for (const int p : OFF_LOW_PINS) gpio_hold_dis(gpio_num_t(p));
   pinMode(PIN_POWER_HOLD, OUTPUT);
   digitalWrite(PIN_POWER_HOLD, HIGH);
+  gpio_hold_dis(gpio_num_t(PIN_POWER_HOLD));  // held high through a Poster deep sleep
   rtc_gpio_deinit(gpio_num_t(PIN_BTN_TOP));
   pinMode(PIN_BTN_TOP, INPUT_PULLUP);
   pinMode(PIN_USB_PRESENT, INPUT);
+  const esp_sleep_wakeup_cause_t why = esp_sleep_get_wakeup_cause();
+  g_deepWake = !s_deepPoster ? DW_NONE : why == ESP_SLEEP_WAKEUP_EXT0 ? DW_BUTTON : why == ESP_SLEEP_WAKEUP_TIMER ? DW_CHECK : DW_NONE;
+  s_deepPoster = false;
+  if (g_deepWake == DW_BUTTON) { while (!digitalRead(PIN_BTN_TOP) && millis() < 3000) delay(10); return; }  // a short press wakes the Poster
+  if (g_deepWake == DW_CHECK) return;
   if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT0 &&
       !(esp_reset_reason() == ESP_RST_POWERON && !digitalRead(PIN_USB_PRESENT))) return;
   while (millis() < ON_HOLD_MS) { if (digitalRead(PIN_BTN_TOP)) power_cut(); delay(10); }
@@ -176,6 +212,11 @@ inline void power_sleep() {
   hw_battery_read(b0);
   const uint32_t t0 = millis();
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
+  if (g_screen == SCR_POSTER && !fr_on(g_run)) {  // deep sleep (a running Focus needs its light sleep to buzz)
+    wifi_off();
+    s_deepMah = b0.mAh; s_deepUsb = b0.usb; s_deepAt = time(nullptr);
+    poster_deep_sleep();
+  }
   const bool live = live_screen();
   const bool stay = editor_screen() || gs_screen(g_screen) || live || g_screen == SCR_POSTER;  // the Poster stays up  // Get started: no Home behind it yet
   g_asleep = true;
@@ -215,10 +256,7 @@ inline void power_sleep() {
   g_btn[0].down = false;
   Battery b1;
   hw_battery_read(b1);
-  const float h = (millis() - t0) / 3600000.0f;
-  g_sleepReport = b0.usb || b1.usb ? String("[sleep] last: ") + String(h, 2) + " h on USB, no battery figure"
-                                   : String("[sleep] last: ") + String(h, 2) + " h, " + (b0.mAh - b1.mAh) + " mAh, " +
-                                         String(h > 0 ? (b0.mAh - b1.mAh) / h : 0, 1) + " mA avg";
+  g_sleepReport = sleep_report((millis() - t0) / 3600000.0f, b0.usb || b1.usb, b0.mAh, b1.mAh);
   Serial.println(g_sleepReport);
   WiFi.mode(WIFI_STA);
   g_retryAt = 0;  // background join right away
@@ -229,6 +267,22 @@ inline void power_sleep() {
   else if (!stay) sleep_home();
   else if (g_screen == SCR_BOOK || live) show(g_screen);  // moon gone, buttons back
   else if (editor_screen()) sleep_bar();
+}
+
+inline void deep_check() {  // setup(), after hw_begin(): a battery check goes back down unless the battery is empty
+  if (g_deepWake != DW_CHECK) return;
+  Battery b;
+  if (!hw_battery_read(b) || b.usb || b.percent > BATTERY_EMPTY_PCT) poster_deep_sleep();
+}
+inline bool deep_woken() {  // setup()'s first screen: true = it was the Poster (or the empty battery's off screen)
+  if (g_deepWake == DW_CHECK) power_off(true);
+  if (g_deepWake != DW_BUTTON) return false;
+  Battery b1;
+  hw_battery_read(b1);
+  g_sleepReport = sleep_report((time(nullptr) - s_deepAt) / 3600.0f, s_deepUsb || b1.usb, s_deepMah, b1.mAh);
+  Serial.println(g_sleepReport);
+  open_poster();
+  return true;
 }
 
 inline void power_loop() {

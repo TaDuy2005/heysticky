@@ -20,6 +20,7 @@ void setup() {
   while (!Serial && millis() < 3000) delay(10);
   Serial.printf("[power] reset %d, wake %d\n", esp_reset_reason(), esp_sleep_get_wakeup_cause());
   hw_begin();
+  deep_check();  // woken from the Poster's deep sleep only to check the battery: straight back down
   g_sound = cfg_get("sound") == "1";  // Settings › Sound, off by default
   g_vol = cfg_get("vol", "2").toInt();  // Settings › Sound › Volume, High by default
   g_vi = cfg_get("lang") == "vi";     // Settings › Language & Font › System Language
@@ -29,8 +30,10 @@ void setup() {
   hw_beep();
   if (!display.begin()) Serial.println(display.lastResult().message);
   display.setRotation(1);  // portrait, confirmed upright on the real panel
-  display.fillScreen(TFT_WHITE);  // clear any ghost of the previous image before the first draw
-  display.refresh();
+  if (g_deepWake == DW_NONE) {  // clear any ghost of the previous image before the first draw (the Poster redraws in full)
+    display.fillScreen(TFT_WHITE);
+    display.refresh();
+  }
   sd_mount();   // after display.begin(): the card shares the panel's SPI bus
   tn_begin();   // To-do and Notes: the Sticky's flash, or the card they were moved to
   todo_load();
@@ -40,7 +43,7 @@ void setup() {
   phone_begin();  // To-do / Notes on the phone page
   // Wi-Fi joins in the background; no saved network -> hotspot + 04j, or 00a Get started on a new Sticky
   const bool first = gs_first();  // every start, so a set-up Sticky gets "gs_done" even when Wi-Fi joins
-  show(joined ? SCR_HOME : first ? SCR_GSWELCOME : SCR_WEBSETUP);
+  if (!deep_woken()) show(joined ? SCR_HOME : first ? SCR_GSWELCOME : SCR_WEBSETUP);
   ota_mark_good();  // display, touch and SD came up: keep this image (no rollback)
   diag_wdt_begin();  // from here a frozen loop restarts and is logged
 }

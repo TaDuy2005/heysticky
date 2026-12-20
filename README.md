@@ -129,8 +129,9 @@ Read by a small helper on your Mac (<a href="#ai-usage-setup">AI Usage setup</a>
 <tr>
 <td><img src="assets/screens/sleep.png" alt="Asleep" width="200"></td>
 <td><b>Sleep.</b> After 1–10 min idle it sleeps on Home; the clock still updates every minute and the weather every
-hour. Bambu Lab, and AI Usage over Wi-Fi, stay awake and warn you on battery. It turns itself off when the battery is
-empty.</td>
+hour. On the Poster it goes into deep sleep instead: the poster stays up, nothing runs, and a short press of the top
+button brings it back in a few seconds. Bambu Lab, and AI Usage over Wi-Fi, stay awake and warn you on battery. It
+turns itself off when the battery is empty.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/settings.png" alt="Settings" width="200"></td>
