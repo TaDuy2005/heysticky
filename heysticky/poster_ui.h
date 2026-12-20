@@ -32,8 +32,9 @@ inline void poster_text(const Task &t, WpBox b) {
     const PosterType &p = POSTER_FULL[k];
     const std::vector<String> title = wrap(*p.title, t.text, b.w), body = due.length() ? wrap(*p.body, due, b.w) : std::vector<String>();
     const int gap = body.empty() ? 0 : 16;
-    if (int(title.size()) * p.tlh + gap + int(body.size()) * p.blh > b.h && k + 1 < std::size(POSTER_FULL)) continue;
-    int y = b.y;
+    const int tall = int(title.size()) * p.tlh + gap + int(body.size()) * p.blh;
+    if (tall > b.h && k + 1 < std::size(POSTER_FULL)) continue;
+    int y = b.y + std::max(0, (b.h - tall) / 2);  // the block sits in the middle of the box
     const int bottom = b.y + b.h;
     for (const String &l : title) { if (y + p.tlh > bottom) return; ui_text(*p.title, l, b.x, y, p.tlh); y += p.tlh; }
     y += gap;
