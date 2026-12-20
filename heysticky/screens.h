@@ -486,7 +486,8 @@ inline bool live_screen() { return g_screen == SCR_TODO || g_screen == SCR_FOCUS
 inline String live_face() {
   if (g_screen == SCR_FOCUS) return focus_face();
   if (g_screen == SCR_WORKDAY) return now_key();
-  if (g_screen == SCR_TODO && g_view == TV_DAY && !g_dayList) return now_key().substring(0, 15);  // the now pointer moves every 10 min
+  const bool any = std::any_of(g_tasks.begin(), g_tasks.end(), [](const Task &t) { return t.task; });
+  if (g_screen == SCR_TODO && g_view == TV_DAY && !g_dayList && any && !g_asleep) return now_key().substring(0, 15);  // the now pointer moves every 10 min (awake: asleep it stays)
   return now_key().substring(0, 10);
 }
 inline bool live_changed() {

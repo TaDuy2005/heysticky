@@ -34,16 +34,12 @@ inline bool editor_screen() {
   return g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME || g_screen == SCR_DISCARD || g_screen == SCR_BOOK || g_screen == SCR_FOCUSSET;
 }
 // The to-do lists, a Focus and Workday sleep on their own screen too (a Focus without its buttons, which don't work asleep); what
-// changes by itself is redrawn (a partial refresh; a full one on the hour).
+// changes by itself is redrawn, a partial refresh (only Home's clock gets a full one on the hour). Asleep, Day's now
+// pointer stays put, so the to-do lists change only at midnight.
 inline void live_sleep_draw() {
   if (!live_changed()) return;
-  static int hour = -1;
-  tm t;
-  const bool hourly = local_now(t) && t.tm_hour != hour;
-  if (hourly) hour = t.tm_hour;
   draw_screen();
-  if (hourly) ui_full();
-  else ui_partial(0, 0, display.width(), display.height(), INT_MAX);
+  ui_partial(0, 0, display.width(), display.height(), INT_MAX);
 }
 
 inline void touch_power(bool on) {
@@ -186,7 +182,7 @@ inline void power_sleep() {
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) sleep_home();  // 01b / 01d
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
-  else if (live) show(g_screen);  // moon in; a Focus hides its buttons
+  else if (live) { show(g_screen); live_changed(); }  // moon in; a Focus hides its buttons; asleep's face is the one shown
   else if (editor_screen()) sleep_bar();
   touch_power(false);
   setCpuFrequencyMhz(80);
