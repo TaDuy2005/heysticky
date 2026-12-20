@@ -493,10 +493,7 @@ inline void home2_sticky(int n) {
     ui_wrap(F_B28, g_run.task.length() ? g_run.task : TR("Focus session", "Phiên tập trung"), ix, 356, iw, 38, 3);
     ui_text(F_R20, ui_fit(F_R20, g_shown.greet, iw), ix, 484, 26);
   } else if (n > 0) {
-    const String cnt = today_text(n);
-    const int cw = ui_width(F_B20, cnt) + 12;
-    ui_text(F_B20, ui_fit(F_B20, g_shown.greet, iw - cw), ix, 286, 26);
-    ui_text(F_B20, cnt, ix + iw, 286, 26, AL_RIGHT);
+    ui_text(F_B20, ui_fit(F_B20, g_shown.greet, iw), ix, 286, 26);
     ui_hdashed(ix, 322, iw, 2, 6, 4);
     const std::vector<int> list = home_today_tasks(g_tasks, now_key());
     int y = 340;
