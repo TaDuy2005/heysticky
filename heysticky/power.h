@@ -181,7 +181,7 @@ inline void power_sleep() {
   const uint32_t t0 = millis();
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
   const bool live = live_screen();
-  const bool stay = editor_screen() || gs_screen(g_screen) || live;  // Get started: no Home behind it yet
+  const bool stay = editor_screen() || gs_screen(g_screen) || live || g_screen == SCR_POSTER;  // the Poster stays up  // Get started: no Home behind it yet
   g_asleep = true;
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) sleep_home();  // 01b / 01d

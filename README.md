@@ -190,13 +190,15 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Reader menu (Contents, Font, Text size, Library) | Tap the middle of the page |
 | Tick a to-do | Tap its box |
 | Open a to-do | Tap its title |
+| Put a to-do on the Poster | Open it, tap Wallpaper, pick one, then Show on Poster |
+| Poster | On Home, swipe left-to-right (right-to-left back to Home) |
 | Day list / Day timeline (To-do) | On Day, swipe right-to-left for the flat list; swipe left-to-right or press DOWN to return |
 | Talk to AI | Hold the top button while you speak (up to 60 s), then let go |
 | Wake from sleep | Press the top button |
 | Turn off | Hold UP + DOWN together for 3 s |
 | Turn on | Hold the top button for 2 s (a short tap does nothing) |
 
-Bambu Lab, AI Usage, To-do (Day, Week, All and a task), Focus and Workday turn horizontal when you stand the Sticky on
+Bambu Lab, AI Usage, To-do (Day, Week, All and a task), Focus, Workday and the Poster turn horizontal when you stand the Sticky on
 its long edge; **Lock rotate** keeps them portrait. The bottom edge for the Apps swipe is then the lower long edge.
 
 ## AI setup

@@ -574,8 +574,23 @@ inline int ed_btn_h() { return ed_compact() ? 60 : 67; }
 inline void draw_focus_block();  // focus_ui.h
 
 struct Box { int x, y, w, h; };
-inline Box ed_btn(int i) {  // 0 Delete, 1 Done
-  return landscape() ? Box{420 + 176 * i, 396, 164, 60} : Box{40 + 206 * i, ed_btn_y(), 194, ed_btn_h()};
+inline Box ed_btn(int i) {  // 0 Wallpaper, 1 Done
+  if (landscape()) return i ? Box{632, 396, 128, 60} : Box{420, 396, 200, 60};
+  return Box{40 + 206 * i, ed_btn_y(), 194, ed_btn_h()};
+}
+// The top bar's boxed Cancel and Delete icon (Figma 02e): 0 Cancel, 1 Delete, right-aligned on the top bar.
+inline Box ed_top(int i) {
+  const int r = landscape() ? 760 : 440, y = landscape() ? 49 : 55;
+  if (i) return {r - 44, y, 44, 44};
+  const int w = ui_width(F_R25, TR("Cancel", "Huỷ")) + 28;
+  return {r - 54 - w, y, w, 44};
+}
+inline void ed_topbar() {
+  const Box c = ed_top(0), d = ed_top(1);
+  ui_card(c.x, c.y, c.w, c.h, 10, 3);
+  ui_text(F_R25, TR("Cancel", "Huỷ"), c.x + c.w / 2, c.y + 6, 33, AL_CENTER);
+  ui_card(d.x, d.y, d.w, d.h, 10, 3);
+  ui_icon(ICON_TRASH24, d.x + 10, d.y + 10);
 }
 inline int ed_right() { return landscape() ? 40 + ED_LAND_W : 440; }  // the left column's right edge
 
@@ -596,7 +611,6 @@ inline void draw_task_editor() {
   ui_status_bar(ui_battery_pct());
   if (landscape()) {  // top bar across the width; the task in Bold 25 (Figma)
     ui_text(F_X32, TR("Task", "Việc"), 40, 50, 42);
-    ui_text(F_R25, TR("Cancel", "Huỷ"), 760, 54, 33, AL_RIGHT);
     display.fillRect(40, 98, 720, 3, INK);
     std::vector<String> ls = ui_lines(F_B25, g_ed.text, ED_LAND_W - 32, FIELD_LINES);
     if (ls.empty()) ls.push_back("");
@@ -604,7 +618,7 @@ inline void draw_task_editor() {
     ui_card(40, ED_LAND_FY, ED_LAND_W, g_fieldH, 10, 3);
     for (int i = 0; i < int(ls.size()); i++) ui_text(F_B25, ls[i], 56, ED_LAND_FY + 14 + 33 * i, 33);
   } else {
-    ui_topbar(TR("Task", "Việc"), TR("Cancel", "Huỷ"));
+    ui_topbar(TR("Task", "Việc"), "");
     std::vector<String> ls = ui_lines(F_B26, g_ed.text, FIELD_W - 2 * 19 - 6, FIELD_LINES);
     if (ls.empty()) ls.push_back("");
     g_fieldH = FIELD_H + 34 * (int(ls.size()) - 1);
@@ -621,8 +635,9 @@ inline void draw_task_editor() {
   }
   if (g_ed.created.length()) ed_row(created_y(), TR("Created", "Ngày tạo"), stamp(g_ed.created), false);
   draw_focus_block();
-  const Box del = ed_btn(0), done = ed_btn(1);
-  ui_button(del.x, del.y, del.w, del.h, false, &ICON_TRASH24, TR("Delete", "Xoá"));
+  ed_topbar();
+  const Box wall = ed_btn(0), done = ed_btn(1);
+  ui_button(wall.x, wall.y, wall.w, wall.h, false, &ICON_POSTER24, TR("Wallpaper", "Hình nền"));
   ui_button(done.x, done.y, done.w, done.h, true, &ICON_CHECK24, TR("Done", "Xong"));
 }
 

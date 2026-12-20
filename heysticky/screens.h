@@ -14,12 +14,14 @@
 #include "ai.h"
 #include "bambu_ui.h"
 #include "usage_ui.h"
+#include "poster_ui.h"
 
 enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_HOMEPAGE, SCR_HOMEART, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD, SCR_TNPOP, SCR_SDBAD,
                        SCR_FOCUS, SCR_FRING, SCR_WORKDAY, SCR_FOCUSSET,  // 02f-02f3 Focus / Break, 02f4 Countdown done, 02t, 04p
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
                        SCR_BAMBU, SCR_BBWARN, SCR_BBLIST, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
+                       SCR_POSTER, SCR_WALLS, SCR_WALL,  // 11, 11b, 11c
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_TNMOVE, SCR_TNFAIL, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
@@ -40,6 +42,7 @@ inline const Tile TILES[] = {
 inline const Tile TILES2[] = {
   {40, 126, &ICON_APP_HOMEPAGE, "Homepage", "Trang chủ", false},
   {250, 126, &ICON_APP_HOME, "Home", "Nhà", true},
+  {40, 306, &ICON_APP_POSTER, "Poster", "Poster", false},
 };
 
 inline void draw_apps(bool second = false) {
@@ -273,11 +276,16 @@ inline void draw_screen() {
     case SCR_BAMBU: draw_bambu(); break;
     case SCR_BBWARN: draw_bbwarn(); break;
     case SCR_BBLIST: draw_bb_list(); break;
+    case SCR_POSTER: draw_poster(); break;
+    case SCR_WALLS: draw_walls(); break;
+    case SCR_WALL: draw_wall(); break;
   }
 }
 
-// To-do, its task, Focus, Countdown done and Workday turn with the Sticky (IMU, Lock rotate keeps them portrait); asleep they stay as they were.
-inline bool td_turns(Screen s) { return s == SCR_TODO || s == SCR_TASK || s == SCR_FOCUS || s == SCR_FRING || s == SCR_WORKDAY; }
+// To-do, its task, Focus, Countdown done, Workday and the Poster turn with the Sticky (IMU, Lock rotate keeps them portrait); asleep they stay as they were.
+inline bool td_turns(Screen s) {
+  return s == SCR_TODO || s == SCR_TASK || s == SCR_FOCUS || s == SCR_FRING || s == SCR_WORKDAY || s == SCR_POSTER || s == SCR_WALL;
+}
 inline uint8_t g_tdRot = 1;
 
 inline void show(Screen s) {  // screen change: full refresh
@@ -327,6 +335,19 @@ inline void open_notes() {  // the list is read fresh each time: the card may ha
   if (g_tnCard && !g_sdOk && sd_inserted()) draw_sd_loading(true);
   if (notes_scan() || notes_retry()) show(SCR_NOTES);
   else nosd(true);
+}
+
+// ---------- Poster (11-11c) ----------
+inline void open_poster() {  // 11: the to-do picked in 02e, while it is still open
+  const int i = tn_up() || todo_retry() ? poster_find(g_tasks, cfg_get("pst_text"), cfg_get("pst_made")) : -1;
+  g_hasPoster = i >= 0;
+  if (g_hasPoster) g_poster = g_tasks[i];
+  show(SCR_POSTER);
+}
+inline void open_walls(bool pick) {  // 11b: from the Poster app, or from 02e to pick the task's wallpaper (its page first)
+  g_wallPick = pick;
+  g_wallsPage = pick ? walls_page_of(max(wall_in_use(), 0)) : 0;
+  show(SCR_WALLS);
 }
 
 inline void open_note(int num) {
@@ -676,13 +697,14 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title opens 02e
 }
 
 inline void editor_tap(int x, int y) {
-  if (top_right(x, y)) { hw_beep(); show(SCR_TODO); return; }  // Cancel: nothing saved
+  const Box cancel = ed_top(0), del = ed_top(1), wall = ed_btn(0), done = ed_btn(1);
+  if (in(x, y, cancel.x - 8, 40, cancel.w + 12, 70)) { hw_beep(); show(SCR_TODO); return; }  // Cancel: nothing saved
+  if (in(x, y, del.x - 4, 40, del.w + 44, 70)) { hw_beep(); show(SCR_DELTASK); return; }
   const int rw = ed_right() - 40;  // the rows' width
-  const Box del = ed_btn(0), done = ed_btn(1);
   if (in(x, y, 40, row0(), rw, ROW_H)) { hw_beep(); g_ed.dlOpen = !g_ed.dlOpen; g_redraw = true; return; }
   if (g_ed.dlOpen && in(x, y, 40, date_y(), rw, ROW_H)) { hw_beep(); g_dlUndo = g_ed.dl; show(SCR_DATE); }
   else if (g_ed.dlOpen && in(x, y, 40, time_y(), rw, ROW_H)) { hw_beep(); g_dlUndo = g_ed.dl; time_begin(); show(SCR_TIME); }
-  else if (in(x, y, del.x, del.y, del.w, del.h)) { hw_beep(); show(SCR_DELTASK); }
+  else if (in(x, y, wall.x, wall.y, wall.w, wall.h)) { if (editor_keep()) { hw_beep(); open_walls(true); } }  // a changed deadline first: 11c draws it
   else if (in(x, y, done.x, done.y, done.w, done.h)) editor_done();
   else {
     FocusMode m;
@@ -928,6 +950,7 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
   else if (g_screen == SCR_RDFONT) loop_page(g_rdFontPage, rdfont_pages(), d);
   else if (g_screen == SCR_BBLIST) loop_page(g_bbListPage, bb_list_pages(), d);
   else if (g_screen == SCR_HOMEPAGE) loop_page(g_hpPage, HL_COUNT, d);
+  else if (g_screen == SCR_WALLS) loop_page(g_wallsPage, walls_pages(), d);
   else if (g_screen == SCR_HOMEART) {
     const bool was = homeart_dithered(g_artPage);
     loop_page(g_artPage, HA_COUNT, d);
@@ -952,13 +975,15 @@ inline void back() {  // an app's first screen goes nowhere: Apps is the swipe u
   else if (g_usFromInt && us_screen(g_screen)) { g_usFromInt = false; go(SCR_INTEG); }  // 10g from Add a Mac
   else if (g_screen == SCR_APPS2) go(SCR_APPS);
   else if (g_screen == SCR_HOMEART) go(SCR_HOMEPAGE);
+  else if (g_screen == SCR_WALL) go(SCR_WALLS);
+  else if (g_screen == SCR_WALLS && g_wallPick) go(SCR_TASK);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
   else if (g_screen == SCR_CONTENTS) go(SCR_BOOK);
   else if (g_screen == SCR_RDFONT) { hw_beep(); font_back(); }
 }
 inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE ||
-                                     g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART ||
+                                     g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART || g_screen == SCR_WALLS ||
                                      (g_screen == SCR_BBLIST && bb_list_pages() > 1); }  // 09h: one page = DOWN goes back  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
 // 02f: UP / DOWN are +5 / -5 (not on the Timer); 04p: they change the value tapped last; 02f4: any button stops it.
 inline bool focus_buttons(int d) {
@@ -1170,13 +1195,15 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
   }
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
-  if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
+  if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART || (g_screen >= SCR_POSTER && g_screen <= SCR_WALL) || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
                 g_screen == SCR_FOCUS || g_screen == SCR_WORKDAY || g_screen == SCR_FOCUSSET ||
                 g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_BBLIST || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
     if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
     else if (dx > 0 && g_screen == SCR_HOMEPAGE && g_hpPage > 0) scrolls(-1);
     else if (dx > 0 && g_screen == SCR_HOMEART && g_artPage > 0) scrolls(-1);
+    else if (dx > 0 && g_screen == SCR_HOME) { hw_beep(); open_poster(); }  // 11 is left of Home
     else if (dx > 0) back();
+    else if (g_screen == SCR_POSTER) go(SCR_HOME);
     else if (g_screen == SCR_TODO && g_view == TV_DAY && today_num() >= 0 && !g_dayList) { hw_beep(); g_dayList = true; g_dayPage = 0; g_redraw = true; }  // 02d -> 02d2
     else if (g_screen == SCR_HOME) go(SCR_APPS);
     else if (g_screen == SCR_APPS) go(SCR_APPS2);
@@ -1263,9 +1290,30 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (t == 5) { hw_beep(); open_bambu(); }
       return;
     }
-    case SCR_APPS2:
-      if (apps_hit(x0, y0, true) == 0) { hw_beep(); g_hpPage = g_homeLayout; show(SCR_HOMEPAGE); }
+    case SCR_APPS2: {
+      const int t = apps_hit(x0, y0, true);
+      if (t == 0) { hw_beep(); g_hpPage = g_homeLayout; show(SCR_HOMEPAGE); }
+      else if (t == 2) { hw_beep(); open_walls(false); }
       return;
+    }
+    case SCR_POSTER: return;
+    case SCR_WALLS: {
+      if (g_wallPick && top_right(x0, y0)) { go(SCR_TASK); return; }  // Back
+      const int i = walls_hit(x0, y0);
+      if (i >= 0) { hw_beep(); g_wallView = i; show(SCR_WALL); }
+      return;
+    }
+    case SCR_WALL: {
+      if (!g_wallPick) { go(SCR_WALLS); return; }  // the art alone: any tap goes back
+      const Box b = wall_btn(0), u = wall_btn(1);
+      if (in(x0, y0, b.x, b.y, b.w, b.h)) go(SCR_WALLS);
+      else if (in(x0, y0, u.x, u.y, u.w, u.h)) {  // Show on Poster (this task replaces the old one) / Remove from Poster
+        hw_beep();
+        if (wall_in_use() == g_wallView) { poster_clear(); show(SCR_TASK); }
+        else { poster_set(g_tasks[g_ed.idx], g_wallView); g_wallPick = false; open_poster(); }  // straight to 11 with it
+      }
+      return;
+    }
     case SCR_HOMEPAGE:
       if (top_right(x0, y0)) go(SCR_APPS2);
       else if (in(x0, y0, 0, 260, 96, 160)) scrolls(-1);
@@ -1402,7 +1450,8 @@ inline void sd_watch() {
   pending = -1;
   Serial.printf("[sd] card %s\n", in ? "in" : "out");
   if (!in) { rd::close(); SD.end(); g_sdOk = false; g_tnAskMove = false; g_sdBadDue = false; }
-  else if (!g_tnCard || (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK) || g_screen == SCR_FOCUSSET) sd_mount();  // mid-edit: keep the list g_ed.idx points into
+  else if (!g_tnCard || (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK) || g_screen == SCR_FOCUSSET ||
+           (g_wallPick && (g_screen == SCR_WALLS || g_screen == SCR_WALL))) sd_mount();  // mid-edit: keep the list g_ed.idx points into
   else todo_retry();  // mounts and reads this card's /todo.md: boot read nothing if the card went in later
   if (in) { tn_card_in(); g_sdBadDue = !g_sdOk; }  // 04i1a once; 04i5 if it won't mount
   if (in && g_screen == SCR_SDCARD) sd_files_scan();  // 04i shows the file count
