@@ -185,3 +185,34 @@ inline void time_back(TimeEntry &te) {
   else f = "";
   te.fresh = false;
 }
+
+// 02d2 layout: with anything overdue, an Overdue header and its rows, then a Today header and the day's rows;
+// else the day's rows alone. Rows are numbered overdue first. A header never ends a column (it needs room for a row);
+// turned, the left column fills, then the right one, then the next page. Same pitch and rule as 02a's groups.
+struct ListSlot { int16_t item, y; uint8_t page, col; };  // item: -1 Overdue header, -2 Today header, else row
+inline std::vector<ListSlot> day_list_layout(int nOver, int nDay, bool land) {
+  const int top = land ? 196 : 198, bottom = land ? 436 : 746, pitch = land ? 46 : 52;
+  std::vector<ListSlot> out;
+  int page = 0, col = 0, y = top, item = 0;
+  auto room = [&](int need) {
+    if (y + need <= bottom) return;
+    if (land && !col) col = 1;
+    else { page++; col = 0; }
+    y = top;
+  };
+  auto add = [&](int it) { out.push_back({int16_t(it), int16_t(y), uint8_t(page), uint8_t(col)}); };
+  auto rows = [&](int n) { for (int k = 0; k < n; k++) { room(pitch); add(item++); y += pitch; } };
+  auto header = [&](int it) {
+    room((y > top ? 12 : 0) + 54 + pitch);
+    if (y > top) y += 12;
+    add(it);
+    y += 54;
+  };
+  if (!nOver) { rows(nDay); return out; }
+  header(-1);
+  rows(nOver);
+  if (!nDay) return out;
+  header(-2);
+  rows(nDay);
+  return out;
+}

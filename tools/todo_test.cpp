@@ -186,5 +186,24 @@ int main() {
   assert(dur(45 * 60, "307") == "00:30:07" && dur(45 * 60, "3075") == "00:30:5");  // a full field starts over
   assert(dur(45 * 60, "<<1") == "1:45:00");  // backspace from the fresh minutes goes into the hours
   assert(dur(0, "6") == "00:06:00" && dur(0, "16") == "00:16:00");
+  // 02d2 layout (Figma A 02d2): flat = 10 a page; Overdue 2 + Today 11 = Overdue, gap, Today, 6 rows on page 1
+  {
+    auto L = day_list_layout(0, 11, false);
+    assert(L.size() == 11 && L[9].page == 0 && L[9].y == 198 + 9 * 52 && L[10].page == 1 && L[10].y == 198);
+    L = day_list_layout(2, 11, false);
+    assert(L[0].item == -1 && L[0].y == 198 && L[1].item == 0 && L[1].y == 252 && L[2].y == 304);
+    assert(L[3].item == -2 && L[3].y == 368 && L[4].item == 2 && L[4].y == 422);
+    assert(L[9].item == 7 && L[9].y == 682 && L[9].page == 0 && L[10].page == 1 && L[10].y == 198);
+    // turned: Today can't fit under Overdue on the left, so it starts the right column; 4 rows there
+    L = day_list_layout(2, 11, true);
+    assert(L[3].item == -2 && L[3].col == 1 && L[3].y == 196 && L[7].y == 388 && L[7].page == 0 && L[8].page == 1);
+    L = day_list_layout(0, 10, true);  // flat turned: 5 + 5
+    assert(L[4].col == 0 && L[5].col == 1 && L[5].y == 196 && L[9].page == 0);
+    L = day_list_layout(3, 0, false);  // overdue only: no Today header
+    assert(L.size() == 4 && L[0].item == -1 && L[3].item == 2);
+    // a header never ends a column: 9 overdue fill to y 666; Today header + a row don't fit, so page 2
+    L = day_list_layout(9, 1, false);
+    assert(L[10].item == -2 && L[10].page == 1 && L[10].y == 198);
+  }
   puts("todo_test OK");
 }

@@ -218,12 +218,19 @@ inline void draw_day() {
   const int ny = at_y(nowMin);
   if (live) for (int x = rx + 6; x < right; x += 10) display.fillRect(x, ny - 1, 6, 2, INK);  // rows below cover it
   int more = 0, prev = -99;
+  std::vector<std::pair<int, int>> placed;  // task, row centre
   for (int i : timed) {
     const int m = due_min(g_tasks[i]);
     if (m < s0 || m >= s0 + 480) continue;
-    const int y = at_y(m), ry = max(y, prev + 36);  // too close to the one above: moved down, linked to its time
+    const int ry = max(at_y(m), prev + 36);  // too close to the one above: moved down, linked to its time
     if (ry > end + 8) { more++; continue; }
     prev = ry;
+    placed.push_back({i, ry});
+  }
+  int moreY = -1;  // turned and wide: no room under the ruler, so +N more takes the last row's place
+  if (wide && more) { moreY = placed.back().second; placed.pop_back(); more++; }
+  for (const auto &p : placed) {
+    const int i = p.first, ry = p.second, m = due_min(g_tasks[i]), y = at_y(m);
     display.fillRect(rx + 3, y - 1, 24, 3, INK);
     if (ry != y) { display.fillRect(rx + 25, y - 1, 3, ry - y + 2, INK); display.fillRect(rx + 25, ry - 1, 9, 3, INK); }
     display.fillRect(rowX, ry - 18, right - rowX, 36, PAPER);
@@ -238,7 +245,7 @@ inline void draw_day() {
     ui_text(F_B20, hm_short(nowMin), rx - 36, ny - 13, 26, AL_CENTER, PAPER, INK);
   }
   if (noAny) {
-    if (!L && more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, end + 10, 26);
+    if (more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), L ? rowX + 2 : 136, L ? moreY - 13 : end + 10, 26);
     return;
   }
   int nd = 0;  // any lists the date-only ones (All day) first, then the undated (Other)
@@ -257,44 +264,54 @@ inline void draw_day() {
   if (more) ui_text(F_R20, "+" + String(more) + TR(" more", " việc nữa"), 136, OTHER_Y + 38 * rows + 4, 26);
 }
 
-// 02d2: flat list of the day's tasks (untimed first, then timed); progress bar + done/total; 10 per page (2x5 turned).
+// 02d2: the day's tasks as a list (untimed first, then timed); progress bar + done / all that day. Today, with
+// anything overdue: an Overdue group on top (due date on the right), then a Today header (Figma A 02d2).
 inline void draw_day_list() {
   const bool L = landscape();
-  const long day = view_day();
-  std::vector<int> timed, any, list;
+  const long day = view_day(), today = today_num();
+  std::vector<int> timed, any, rows;
   day_tasks(day, timed, any);
-  list.reserve(any.size() + timed.size());
-  list.insert(list.end(), any.begin(), any.end());
-  list.insert(list.end(), timed.begin(), timed.end());
+  if (day == today)
+    for (int i : todo_order(g_tasks))
+      if (!g_tasks[i].done && g_tasks[i].due.length() && due_day(g_tasks[i]) < today) rows.push_back(i);
+  const int nOver = int(rows.size());
+  rows.insert(rows.end(), any.begin(), any.end());
+  rows.insert(rows.end(), timed.begin(), timed.end());
   int done = 0;
-  for (int i : list) done += g_tasks[i].done;
-  const int total = int(list.size()), rw = display.width() - 80;
+  for (int k = nOver; k < int(rows.size()); k++) done += g_tasks[rows[k]].done;
+  const int total = int(rows.size()) - nOver, rw = display.width() - 80;
   ui_text(F_X32, ui_fit(F_X32, day_title(day), rw), 40, 100, 42);
   const int py = L ? 146 : 148;
   const int cw = ui_text(F_R25, String(done) + "/" + total, 40 + rw, py, 33, AL_RIGHT);
   const int barW = rw - cw - 16, barY = py + (33 - 16) / 2;
   ui_card(40, barY, barW, 16, 8, 2);
   if (total > 0 && done > 0) display.fillRoundRect(40, barY, max(16, barW * done / total), 16, 8, INK);
-  if (!total) {
+  if (rows.empty()) {
     g_dayPages = 1;
     g_dayPage = 0;
     ui_text(F_R25, TR("Nothing planned", "Chưa có việc"), display.width() / 2, L ? 290 : 420, 33, AL_CENTER);
     return;
   }
-  constexpr int PER = 10;
-  g_dayPages = (total + PER - 1) / PER;
+  const std::vector<ListSlot> lay = day_list_layout(nOver, total, L);
+  g_dayPages = lay.back().page + 1;
   g_dayPage = constrain(g_dayPage, 0, g_dayPages - 1);
-  const int from = g_dayPage * PER, to = min(total, from + PER);
-  const int colW = L ? ALL_COL_W : 400, y0 = L ? 196 : 198, pitch = L ? 46 : 52;
-  for (int k = from; k < to; k++) {
-    const int j = k - from, x = L && j >= 5 ? 420 : 40, y = y0 + (L ? j % 5 : j) * pitch;
-    const Task &t = g_tasks[list[k]];
+  const int colW = L ? ALL_COL_W : 400, pitch = L ? 46 : 52;
+  for (const ListSlot &s : lay) {
+    if (s.page != g_dayPage) continue;
+    const int x = 40 + s.col * 380, y = s.y;
+    if (s.item < 0) {  // group header, like 02a's
+      ui_text(F_B25, s.item == -1 ? TR("Overdue", "Quá hạn") : TR("Today", "Hôm nay"), x, y, 33);
+      ui_text(F_B25, String(s.item == -1 ? nOver : total), x + colW, y, 33, AL_RIGHT);
+      display.fillRect(x, y + 38, colW, 3, INK);
+      continue;
+    }
+    const Task &t = g_tasks[rows[s.item]];
     const int m = due_min(t);
-    const String at = m >= 0 ? hm12(m) : String("");
+    const String at = s.item < nOver ? d_mon(due_day(t)) : m >= 0 ? hm12(m) : String("");
     checkbox(x, y + 2, 28, t.done);
     const int tw = at.length() ? ui_text(F_R20, at, x + colW, y + 4, 26, AL_RIGHT) + 10 : 0;
     task_title(t, F_B25, x + 40, y, colW - 40 - tw);
-    row_hit(y - 6, pitch, list[k], x + 36, x, x + colW);
+    row_hit(y - 6, pitch, rows[s.item], x + 36, x, x + colW);
   }
   if (g_dayPages > 1) ui_page_counter(String(g_dayPage + 1) + "/" + g_dayPages);
 }
