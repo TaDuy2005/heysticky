@@ -951,7 +951,6 @@ inline void back() {  // an app's first screen goes nowhere: Apps is the swipe u
   else if (g_screen == SCR_BBLIST) go(SCR_BAMBU);
   else if (g_usFromInt && us_screen(g_screen)) { g_usFromInt = false; go(SCR_INTEG); }  // 10g from Add a Mac
   else if (g_screen == SCR_APPS2) go(SCR_APPS);
-  else if (g_screen == SCR_HOMEPAGE) go(SCR_APPS2);
   else if (g_screen == SCR_HOMEART) go(SCR_HOMEPAGE);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
