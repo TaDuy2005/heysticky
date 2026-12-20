@@ -56,6 +56,21 @@ int main() {
   n.created = "2026-11-20 09:05";
   assert(note_format(n) == "---\ncreated: 2026-11-20 09:05\n---\n# Old note\nbody");
 
+  // Poster properties: read, set (added at the end), replaced in place of the old line, dropped; others stay
+  String props = "tags: idea\n";
+  assert(note_prop(props, "wallpaper") == "");
+  note_set_prop(props, "wallpaper", "everyday-01");
+  note_set_prop(props, "poster", "yes");
+  assert(props == "tags: idea\nwallpaper: everyday-01\nposter: yes\n" && note_prop(props, "wallpaper") == "everyday-01");
+  note_set_prop(props, "wallpaper", "xmas-04");
+  assert(note_prop(props, "wallpaper") == "xmas-04" && note_prop(props, "poster") == "yes" && note_prop(props, "tags") == "idea");
+  note_set_prop(props, "poster", "");
+  note_set_prop(props, "wallpaper", "");
+  assert(props == "tags: idea\n");
+  n = note_parse("# T\nb");
+  note_set_prop(n.props, "poster", "yes");
+  assert(note_format(n) == "---\nposter: yes\n---\n# T\nb" && note_prop(note_parse(note_format(n)).props, "poster") == "yes");
+
   assert(note_preview("\n  \n  Eggs, rice \nmore") == "Eggs, rice");
   assert(note_preview("") == "");
 

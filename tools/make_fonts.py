@@ -31,6 +31,7 @@ TEXT = ASCII + VIETNAMESE + EXTRA
 FONTS = {
     "B20": ("Bold", 20, TEXT),
     "R20": ("Regular", 20, TEXT),
+    "R15": ("Regular", 15, TEXT),  # 03w wallpaper preview: the note at half size
     "B25": ("Bold", 25, TEXT),
     "B26": ("Bold", 26, TEXT),
     "X25": ("ExtraBold", 25, TEXT),
@@ -41,7 +42,7 @@ FONTS = {
     "X30": ("ExtraBold", 30, TEXT),
     "X32": ("ExtraBold", 32, TEXT),
     "X28": ("ExtraBold", 28, "0123456789.,-°%CF "),
-    "X48": ("ExtraBold", 48, "0123456789-°CF %"),  # % : AI Usage ring
+    "X48": ("ExtraBold", 48, TEXT),  # AI Usage ring; 11 Poster note title
     "X120": ("ExtraBold", 120, "0123456789:- "),
     "X64": ("ExtraBold", 64, "0123456789:%-HeySticky"),  # % : Bambu Lab horizontal; HeySticky: 00a Welcome
     "X42": ("ExtraBold", 42, "0123456789.HeySticky-Setup%"),  # 04j address box; % : AI Usage ring (horizontal)

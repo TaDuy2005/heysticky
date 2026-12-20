@@ -22,7 +22,31 @@ struct Note {      // num 0 = not saved yet
   String title, body;
   String created, props;  // properties block: "created: YYYY-MM-DD HH:MM", other lines kept as written in props
 };
-struct NoteHead { int num; String title, preview; };     // what the list shows
+struct NoteHead { int num; String title, preview; bool poster = false; };  // what the list shows; poster: 11 shows it
+
+// One "key: value" line of a properties block ("" = none). Poster (11*): "wallpaper: everyday-01", "poster: yes".
+inline String note_prop(const String &props, const char *key) {
+  const String k = String(key) + ": ";
+  for (int i = 0; i < int(props.length());) {
+    int j = props.indexOf('\n', i);
+    if (j < 0) j = props.length();
+    if (props.substring(i, j).startsWith(k)) return props.substring(i + k.length(), j);
+    i = j + 1;
+  }
+  return "";
+}
+// Sets key's line (added at the end), or drops it when value is "". Other lines stay as written.
+inline void note_set_prop(String &props, const char *key, const String &value) {
+  const String k = String(key) + ": ";
+  String out;
+  for (int i = 0; i < int(props.length());) {
+    int j = props.indexOf('\n', i);
+    if (j < 0) j = props.length();
+    if (!props.substring(i, j).startsWith(k)) out += props.substring(i, j) + "\n";
+    i = j + 1;
+  }
+  props = value.length() ? out + k + value + "\n" : out;
+}
 
 // Optional properties block before the title ("---" lines, like Obsidian). Returns where the title starts (0 = none).
 inline int note_props(const String &s, Note &n) {

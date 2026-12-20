@@ -6,6 +6,8 @@ struct Font { const uint8_t *data; uint8_t asc, desc; };
 inline Font F_B20 = {B20_vlw, 21, 6};
 #include "R20.h"
 inline Font F_R20 = {R20_vlw, 21, 6};
+#include "R15.h"
+inline Font F_R15 = {R15_vlw, 16, 5};
 #include "B25.h"
 inline Font F_B25 = {B25_vlw, 26, 8};
 #include "B26.h"
