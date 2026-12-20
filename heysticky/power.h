@@ -123,6 +123,7 @@ static RTC_DATA_ATTR bool s_deepPoster = false;  // set going down; deep sleep k
 static RTC_DATA_ATTR int s_deepMah = 0;          // for the "[sleep] last" line after the restart
 static RTC_DATA_ATTR time_t s_deepAt = 0;
 static RTC_DATA_ATTR bool s_deepUsb = false;
+static RTC_DATA_ATTR uint8_t s_deepRot = 1;      // the Poster's turn going down: same on waking = no refresh
 enum DeepWake : uint8_t { DW_NONE, DW_BUTTON, DW_CHECK };
 inline DeepWake g_deepWake = DW_NONE;  // power_on_check()
 
@@ -214,7 +215,7 @@ inline void power_sleep() {
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
   if (g_screen == SCR_POSTER && !fr_on(g_run)) {  // deep sleep (a running Focus needs its light sleep to buzz)
     wifi_off();
-    s_deepMah = b0.mAh; s_deepUsb = b0.usb; s_deepAt = time(nullptr);
+    s_deepMah = b0.mAh; s_deepUsb = b0.usb; s_deepAt = time(nullptr); s_deepRot = display.getRotation();
     poster_deep_sleep();
   }
   const bool live = live_screen();
@@ -281,7 +282,8 @@ inline bool deep_woken() {  // setup()'s first screen: true = it was the Poster 
   hw_battery_read(b1);
   g_sleepReport = sleep_report((time(nullptr) - s_deepAt) / 3600.0f, s_deepUsb || b1.usb, s_deepMah, b1.mAh);
   Serial.println(g_sleepReport);
-  open_poster();
+  g_tdRot = s_deepRot;
+  open_poster(imu_rotation(g_tdRot) != s_deepRot);  // the art is still on the e-paper: drawn, not refreshed, unless it was turned
   return true;
 }
 

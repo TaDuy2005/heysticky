@@ -76,7 +76,7 @@ inline int apps_hit(int x, int y, bool second = false) {
 
 // ---------- Bambu Lab (09*) ----------
 inline bool g_bbWarned = false;  // 09a seen since the tile was tapped
-inline void show(Screen s);
+inline void show(Screen s, bool refresh = true);
 inline void draw_screen();
 inline void open_bambu() {  // on battery, 09a first: this screen never sleeps
   ui_battery_pct();
@@ -288,7 +288,7 @@ inline bool td_turns(Screen s) {
 }
 inline uint8_t g_tdRot = 1;
 
-inline void show(Screen s) {  // screen change: full refresh
+inline void show(Screen s, bool refresh) {  // screen change: full refresh (false: draws only, the panel already shows it)
   if (td_turns(s)) {
     if (!g_asleep) g_tdRot = imu_rotation(g_tdRot);
     if (display.getRotation() != g_tdRot) display.setRotation(g_tdRot);
@@ -296,7 +296,7 @@ inline void show(Screen s) {  // screen change: full refresh
   g_screen = s;
   g_redraw = false;
   draw_screen();
-  ui_full();
+  if (refresh) ui_full();
 }
 
 // 02m / 02n over To-do or Notes; OK goes back to g_tnBack, where an unsaved change is still on screen.
@@ -338,11 +338,11 @@ inline void open_notes() {  // the list is read fresh each time: the card may ha
 }
 
 // ---------- Poster (11-11c) ----------
-inline void open_poster() {  // 11: the to-do picked in 02e, while it is still open
+inline void open_poster(bool refresh = true) {  // 11: the to-do picked in 02e, while it is still open
   const int i = tn_up() || todo_retry() ? poster_find(g_tasks, cfg_get("pst_text"), cfg_get("pst_made")) : -1;
   g_hasPoster = i >= 0;
   if (g_hasPoster) g_poster = g_tasks[i];
-  show(SCR_POSTER);
+  show(SCR_POSTER, refresh);
 }
 inline void open_walls(bool pick) {  // 11b: from the Poster app, or from 02e to pick the task's wallpaper (its page first)
   g_wallPick = pick;
