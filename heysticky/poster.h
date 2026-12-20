@@ -11,7 +11,7 @@ struct WpBox { int16_t x, y, w, h; };  // where the note's text goes
 struct Wallpaper {
   const char *id, *name, *vi;                     // id: what a note's "wallpaper:" line holds
   uint8_t group;                                  // WP_GROUP index
-  const uint8_t *tall, *wide, *half, *quarter;    // 480x800, 800x480, 240x400, 120x200; 1-bit rows, PackBits
+  const uint8_t *tall, *wide, *quarter;    // 480x800, 800x480, 120x200; 1-bit rows, PackBits
   WpBox boxTall, boxWide;
 };
 

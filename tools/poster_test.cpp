@@ -16,7 +16,7 @@ int main() {
   uint8_t small[4] = {};
   assert(!wp_unpack(lit, small, 4));
 
-  // every wallpaper unpacks at all four sizes; its note boxes sit on the screen; ids are unique and found
+  // every wallpaper unpacks at all three sizes; its note boxes sit on the screen; ids are unique and found
   const int n = sizeof WALLPAPERS / sizeof WALLPAPERS[0];
   assert(n == 24);
   std::vector<uint8_t> buf(wp_bytes(480, 800));
@@ -24,7 +24,6 @@ int main() {
     const Wallpaper &w = WALLPAPERS[i];
     assert(wp_unpack(w.tall, buf.data(), wp_bytes(480, 800)));
     assert(wp_unpack(w.wide, buf.data(), wp_bytes(800, 480)));
-    assert(wp_unpack(w.half, buf.data(), wp_bytes(240, 400)));
     assert(wp_unpack(w.quarter, buf.data(), wp_bytes(120, 200)));
     const WpBox t = w.boxTall, h = w.boxWide;
     assert(t.x >= 0 && t.y >= 0 && t.x + t.w <= 480 && t.y + t.h <= 800 && t.w >= 150 && t.h >= 150);

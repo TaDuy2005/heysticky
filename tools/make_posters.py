@@ -2,8 +2,8 @@
 """Pack the 24 Poster wallpapers (wallpaper/sliced/*.png, tall 480x800 and wide 800x480) into heysticky/src/poster_art.h.
 
 Run from the repo root:  /usr/bin/python3 tools/make_posters.py
-Each wallpaper becomes 1-bit, PackBits-compressed (poster.h unpacks it): tall, wide, a half-size tall one for the
-03w preview and a quarter-size one for the 11b Library. The note box is the largest empty rectangle inside the art
+Each wallpaper becomes 1-bit, PackBits-compressed (poster.h unpacks it): tall, wide and a quarter-size one
+for the 11b Library. The note box is the largest empty rectangle inside the art
 (NOTE_BOX overrides it). Contact sheets with the boxes drawn go to wallpaper/previews/ for checking.
 wallpaper/ is not in git: the generated header is.
 """
@@ -16,7 +16,7 @@ PREV = ROOT / "wallpaper" / "previews"
 OUT = ROOT / "heysticky" / "src" / "poster_art.h"
 
 INK = 128        # full size: darker than this is ink (drops the faint grey noise in the art)
-INK_SMALL = 200  # half / quarter size: thin lines fade when shrunk, so lighter grey still counts
+INK_SMALL = 200  # quarter size: thin lines fade when shrunk, so lighter grey still counts
 MARGIN = 28      # calibration knob: px between the art and the note text, on each side
 GRID = 4         # the box search runs on a 4x4-pixel grid (any ink in a cell blocks it)
 SPECK = 12       # calibration knob: ink blobs smaller than this many cells across (snowflakes, petals, dots) don't block it
@@ -186,17 +186,16 @@ def main():
             im_v, im_h = Image.open(f), Image.open(SRC / f"{group}_h_{key}.png")
             v = ink_bits(im_v, (480, 800), INK)
             h = ink_bits(im_h, (800, 480), INK)
-            half = ink_bits(im_v, (240, 400), INK_SMALL)
             quarter = ink_bits(im_v, (120, 200), INK_SMALL)
             bv, bh = note_box(f"{group}_v_{key}", v), note_box(f"{group}_h_{key}", h)
             sym = f"WP_{group.upper()}_{key[:2]}"
-            for suffix, rows in (("V", v), ("H", h), ("HALF", half), ("QTR", quarter)):
+            for suffix, rows in (("V", v), ("H", h), ("QTR", quarter)):
                 raw = pack_rows(rows)
                 packed = packbits(raw)
                 assert unpackbits(packed, len(raw)) == raw, f"{sym}_{suffix} round trip"
                 lines.append(c_array(f"{sym}_{suffix}", packed))
                 total += len(packed)
-            table.append(f"  {{\"{group}-{key[:2]}\", \"{name}\", \"{vi}\", {gi}, {sym}_V, {sym}_H, {sym}_HALF, {sym}_QTR, "
+            table.append(f"  {{\"{group}-{key[:2]}\", \"{name}\", \"{vi}\", {gi}, {sym}_V, {sym}_H, {sym}_QTR, "
                          f"{{{', '.join(map(str, bv))}}}, {{{', '.join(map(str, bh))}}}}},")
             tall.append((v, bv, f"{group} {key}"))
             wide.append((h, bh, f"{group} {key}"))

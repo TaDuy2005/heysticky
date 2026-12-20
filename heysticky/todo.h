@@ -163,6 +163,23 @@ inline String todo_label(const Task &t, const String &now) {
   return String(day3(weekday(day))) + " " + day_month(day) + sp + hm;
 }
 
+// ---------- 11 Poster: the open task it shows, found by text + created (ticked done or deleted: none) ----------
+inline int poster_find(const std::vector<Task> &ts, const String &text, const String &created) {
+  if (!text.length()) return -1;
+  for (int i = 0; i < int(ts.size()); i++)
+    if (ts[i].task && !ts[i].done && ts[i].text == text && ts[i].created == created) return i;
+  return -1;
+}
+inline String poster_due(const String &due) {  // "Due Sat 20 Dec, 6:00 PM" / "Hạn T7 20/12, 6:00 PM"; "" = no deadline
+  if (!due.length()) return "";
+  const long n = ymd_num(due);
+  int y, m, d;
+  civil(n, y, m, d);
+  const String hm = short_hm(due);
+  return String(TR("Due ", "Hạn ")) + day3(weekday(n)) + " " + (g_vi ? day_month(n) : String(d) + " " + MON3[m - 1]) +
+         (hm.length() ? ", " + hm : String(""));
+}
+
 // ---------- 02h Time entry: hour (1-12) and minute fields typed on a number pad, plus AM | PM ----------
 struct TimeEntry { String f[2]; int active = 0; bool fresh = true; bool pm = false; };  // f[0] = 1..12; fresh: next digit replaces the field
 

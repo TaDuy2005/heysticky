@@ -85,7 +85,16 @@ int main() {
   assert(todo_label(todo_parse("- [ ] a @due(2026-11-17 19:00)"), now) == "Hôm nay 7:00 PM");
   assert(todo_label(todo_parse("- [ ] a @due(2026-11-18 09:00)"), now) == "Ngày mai 9:00 AM");
   assert(todo_label(todo_parse("- [ ] a @due(2026-11-20 09:00)"), now) == "T6 20/11 9:00 AM");
+  assert(poster_due("2026-12-19 18:00") == "Hạn T7 19/12, 6:00 PM");
   g_vi = false;
+
+  // 11 Poster: found by text + created; a done task or another created time is not it
+  assert(poster_due("2026-12-19 18:00") == "Due Sat 19 Dec, 6:00 PM" && poster_due("2026-12-21") == "Due Mon 21 Dec" && poster_due("") == "");
+  std::vector<Task> ps = {todo_parse("# Shop"), todo_parse("- [x] Buy filament"), todo_parse("- [ ] Buy filament"), todo_parse("- [ ] Buy filament")};
+  ps[2].created = "2026-12-01 09:00";
+  ps[3].created = "2026-12-02 09:00";
+  assert(poster_find(ps, "Buy filament", "2026-12-02 09:00") == 3 && poster_find(ps, "Buy filament", "2026-12-01 09:00") == 2);
+  assert(poster_find(ps, "Buy filament", "") == -1 && poster_find(ps, "", "") == -1 && poster_find(ps, "Shop", "") == -1);
 
   // wrap: 1 px a byte; spaces break, a too-long word breaks anywhere, "…" when out of lines
   auto px = [](const String &s) { return int(s.length()); };

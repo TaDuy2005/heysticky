@@ -31,7 +31,6 @@ TEXT = ASCII + VIETNAMESE + EXTRA
 FONTS = {
     "B20": ("Bold", 20, TEXT),
     "R20": ("Regular", 20, TEXT),
-    "R15": ("Regular", 15, TEXT),  # 03w wallpaper preview: the note at half size
     "B25": ("Bold", 25, TEXT),
     "B26": ("Bold", 26, TEXT),
     "X25": ("ExtraBold", 25, TEXT),
