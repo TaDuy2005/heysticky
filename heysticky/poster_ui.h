@@ -64,8 +64,8 @@ inline void draw_poster() {
           cx - 200, cy + 6, 400, 33, 3, AL_CENTER);
 }
 
-// ---------- 11b Wallpapers: rows of up to 3 within a group, 2 rows a page ----------
-constexpr int WROW_TOP = 128, WROW_H = 310, WROWS = 2, WTHUMB_Y = 54;
+// ---------- 11b Wallpapers: rows of up to 3 within a group; a group's title once a page, over its first row there ----------
+constexpr int WROW_TOP = 128, WROW_H = 310, WROW_BOTTOM = 748, WTHUMB_Y = 54;  // a row without the title is WROW_H - WTHUMB_Y
 inline int g_wallsPage = 0;
 inline bool g_wallPick = false;  // opened from 02e: picks g_ed's task's wallpaper
 struct WallRow { int group, first, n; };
@@ -78,7 +78,20 @@ inline std::vector<WallRow> wall_rows() {
   }
   return rows;
 }
-inline int walls_pages() { return (wall_rows().size() + WROWS - 1) / WROWS; }
+struct WallSlot { int row, y; bool head; };  // a row placed on a page
+inline std::vector<std::vector<WallSlot>> wall_pages() {
+  const std::vector<WallRow> rows = wall_rows();
+  std::vector<std::vector<WallSlot>> pages;
+  int y = WROW_BOTTOM;
+  for (int r = 0; r < int(rows.size()); r++) {
+    bool head = r == 0 || rows[r].group != rows[r - 1].group;
+    if (y + (head ? WROW_H : WROW_H - WTHUMB_Y) > WROW_BOTTOM) { pages.emplace_back(); y = WROW_TOP; head = true; }
+    pages.back().push_back({r, y, head});
+    y += head ? WROW_H : WROW_H - WTHUMB_Y;
+  }
+  return pages;
+}
+inline int walls_pages() { return wall_pages().size(); }
 inline int wp_group_size(int g) {
   int n = 0;
   for (const Wallpaper &w : WALLPAPERS) n += w.group == g;
@@ -86,8 +99,10 @@ inline int wp_group_size(int g) {
 }
 inline int walls_page_of(int i) {  // the 11b page wallpaper i is on
   const std::vector<WallRow> rows = wall_rows();
-  for (int r = 0; r < int(rows.size()); r++)
-    if (i >= rows[r].first && i < rows[r].first + rows[r].n) return r / WROWS;
+  const std::vector<std::vector<WallSlot>> pages = wall_pages();
+  for (int p = 0; p < int(pages.size()); p++)
+    for (const WallSlot &s : pages[p])
+      if (i >= rows[s.row].first && i < rows[s.row].first + rows[s.row].n) return p;
   return 0;
 }
 inline int wall_in_use() { return g_wallPick && poster_is(g_tasks[g_ed.idx]) ? poster_wp() : -1; }  // picking: the task's wallpaper
@@ -98,17 +113,18 @@ inline void draw_walls() {
   if (g_wallPick) ui_topbar(TR("Wallpaper", "Hình nền"), TR("Back", "Quay lại"));
   else ui_topbar(TR("Poster", "Poster"), String(WP_COUNT));
   const std::vector<WallRow> rows = wall_rows();
+  const std::vector<std::vector<WallSlot>> pages = wall_pages();
   const int used = wall_in_use();
-  g_wallsPage = constrain(g_wallsPage, 0, walls_pages() - 1);
-  for (int r = 0; r < WROWS; r++) {
-    const int k = g_wallsPage * WROWS + r, y = WROW_TOP + r * WROW_H;
-    if (k >= int(rows.size())) break;
-    const WallRow &row = rows[k];
-    ui_text(F_B25, TR(WP_GROUP[row.group][0], WP_GROUP[row.group][1]), 40, y, 33);
-    ui_text(F_R25, String(wp_group_size(row.group)), 440, y, 33, AL_RIGHT);
-    display.fillRect(40, y + 38, 400, 3, INK);
+  g_wallsPage = constrain(g_wallsPage, 0, int(pages.size()) - 1);
+  for (const WallSlot &s : pages[g_wallsPage]) {
+    const WallRow &row = rows[s.row];
+    if (s.head) {
+      ui_text(F_B25, TR(WP_GROUP[row.group][0], WP_GROUP[row.group][1]), 40, s.y, 33);
+      ui_text(F_R25, String(wp_group_size(row.group)), 440, s.y, 33, AL_RIGHT);
+      display.fillRect(40, s.y + 38, 400, 3, INK);
+    }
     for (int c = 0; c < row.n; c++) {
-      const int i = row.first + c, x = 40 + c * 140, ty = y + WTHUMB_Y;
+      const int i = row.first + c, x = 40 + c * 140, ty = s.y + (s.head ? WTHUMB_Y : 0);
       const Wallpaper &w = WALLPAPERS[i];
       wp_draw(w.quarter, x, ty, 120, 200);
       for (int b = 1; b <= (i == used ? 5 : 2); b++) display.drawRect(x - b, ty - b, 120 + 2 * b, 200 + 2 * b, INK);
@@ -129,9 +145,11 @@ inline void draw_walls() {
 
 inline int walls_hit(int x, int y) {  // wallpaper index under x, y, or -1
   const std::vector<WallRow> rows = wall_rows();
-  for (int r = 0; r < WROWS; r++) {
-    const int k = g_wallsPage * WROWS + r, ty = WROW_TOP + r * WROW_H + WTHUMB_Y, c = (x - 30) / 140;
-    if (k < int(rows.size()) && y >= ty && y < ty + 232 && x >= 30 && c < rows[k].n) return rows[k].first + c;
+  const std::vector<std::vector<WallSlot>> pages = wall_pages();
+  if (g_wallsPage < 0 || g_wallsPage >= int(pages.size())) return -1;
+  for (const WallSlot &s : pages[g_wallsPage]) {
+    const int ty = s.y + (s.head ? WTHUMB_Y : 0), c = (x - 30) / 140;
+    if (y >= ty && y < ty + 232 && x >= 30 && c < rows[s.row].n) return rows[s.row].first + c;
   }
   return -1;
 }
