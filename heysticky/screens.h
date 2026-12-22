@@ -1316,8 +1316,8 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       }
       return;
     }
-    case SCR_HOMEPAGE:  // Cancel: the Apps page it is on
-      if (top_right(x0, y0)) go(app_at(apps_off(), APPS_PER_PAGE) == APP_HOMEPAGE ? SCR_APPS2 : SCR_APPS);
+    case SCR_HOMEPAGE:
+      if (top_right(x0, y0)) go(SCR_APPS);
       else if (in(x0, y0, 0, 260, 96, 160)) scrolls(-1);
       else if (in(x0, y0, 384, 260, 96, 160)) scrolls(1);
       else if (in(x0, y0, 40, 660, 400, 72) || in(x0, y0, 108, 134, 264, 412)) {

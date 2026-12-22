@@ -55,11 +55,11 @@ inline void draw_settings() {
 
 // ---------- 04f Apps, and 00a2 in Get started: a toggle for each app that can be off ----------
 inline const struct { const Icon *icon; const char *label, *vi, *sub, *subVi; } APP_UI[] = {  // sub: 20 characters fit
-  {&ICON_APP_TODO, "To-do", "Việc cần làm", "", ""}, {&ICON_APP_NOTE, "Notes", "Ghi chú", "", ""}, {&ICON_APP_GEAR, "Settings", "Cài đặt", "", ""},
+  {&ICON_APP_TODO, "To-do", "Việc cần làm", "", ""}, {&ICON_APP_NOTE, "Notes", "Ghi chú", "", ""},
+  {&ICON_APP_HOMEPAGE, "Homepage", "Trang chủ", "", ""}, {&ICON_APP_GEAR, "Settings", "Cài đặt", "", ""},
   {&ICON_APP_BOOK, "Reader", "Đọc", "Books on the SD card", "Sách trên thẻ SD"},
   {&ICON_APP_USAGE, "AI Usage", "Mức dùng AI", "Limits from your Mac", "Hạn mức từ máy Mac"},
   {&ICON_APP_BAMBU, "Bambu Lab", "Bambu Lab", "Your 3D printer", "Máy in 3D của bạn"},
-  {&ICON_APP_HOMEPAGE, "Homepage", "Trang chủ", "Home screen layouts", "Kiểu màn hình chính"},
   {&ICON_APP_POSTER, "Poster", "Poster", "A to-do on wallpaper", "Việc trên hình nền"},
 };
 static_assert(sizeof APP_UI / sizeof APP_UI[0] == APP_COUNT, "APP_UI must follow enum AppId");
@@ -80,7 +80,8 @@ inline void draw_setapps(bool gs = false) {  // gs: 00a2
     display.fillRect(40, y + AROW_H - 1, 400, 1, INK);
   }
   ui_wrap(F_R25, gs ? TR("You can change this later in Settings.", "Bạn có thể đổi lại sau trong Cài đặt.")
-                    : TR("To-do, Notes and Settings are always on.", "Việc cần làm, Ghi chú và Cài đặt luôn bật."), 40, 612, 400, 33, 2);
+                    : TR("To-do, Notes, Homepage and Settings are always on.", "Việc cần làm, Ghi chú, Trang chủ và Cài đặt luôn bật."),
+          40, SROW_TOP + APP_CHOICES * AROW_H + 20, 400, 33, 3);
   if (gs) ui_button(40, 712, 400, 72, true, nullptr, TR("Continue", "Tiếp tục"));
 }
 

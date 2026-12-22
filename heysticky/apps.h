@@ -5,10 +5,10 @@
 #pragma once
 #include <string.h>
 
-enum AppId : uint8_t { APP_TODO, APP_NOTES, APP_SETTINGS, APP_READER, APP_USAGE, APP_BAMBU, APP_HOMEPAGE, APP_POSTER, APP_COUNT };
-constexpr int APP_FIXED = 3;  // To-do, Notes and Settings are always on: Home, voice and Focus need them
+enum AppId : uint8_t { APP_TODO, APP_NOTES, APP_HOMEPAGE, APP_SETTINGS, APP_READER, APP_USAGE, APP_BAMBU, APP_POSTER, APP_COUNT };
+constexpr int APP_FIXED = 4;  // To-do, Notes, Homepage and Settings are always on
 constexpr int APP_CHOICES = APP_COUNT - APP_FIXED, APPS_PER_PAGE = 6;
-inline const char *const APP_KEY[] = {"todo", "notes", "settings", "reader", "usage", "bambu", "homepage", "poster"};  // saved in flash: never rename
+inline const char *const APP_KEY[] = {"todo", "notes", "homepage", "settings", "reader", "usage", "bambu", "poster"};  // saved in flash: never rename
 static_assert(sizeof APP_KEY / sizeof APP_KEY[0] == APP_COUNT, "APP_KEY must follow enum AppId");
 
 inline bool app_on(const String &off, int a) {
