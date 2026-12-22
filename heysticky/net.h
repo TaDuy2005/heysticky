@@ -14,11 +14,12 @@
 #include "store.h"
 #include "wifi_list.h"
 #include "src/webfont.h"
+#include "src/cities.h"
 #include "lang.h"
 #include "userfont.h"
 
 constexpr char AP_SSID[] = "HeySticky-Setup";
-constexpr uint32_t JOIN_TIMEOUT_MS = 15000, SCAN_TIMEOUT_MS = 15000, WIFI_RETRY_MS = 30000;
+constexpr uint32_t JOIN_TIMEOUT_MS = 15000, REFUSED_WAIT_MS = 1500, SCAN_TIMEOUT_MS = 15000, WIFI_RETRY_MS = 30000;
 constexpr int SCAN_MAX = 20;
 
 inline WebServer g_web(80);
@@ -39,6 +40,12 @@ inline WifiNet g_try;            // network being joined
 inline bool g_tryTest = false;   // asked from the phone page: report the result there
 inline String g_jrSsid;
 inline JoinResult g_jr = JR_NONE;
+// Calibration knob: refusals before "Incorrect password". Reason 202 counts 1 (a router can turn down a new device's first
+// login with the right password); a failed key exchange, what a wrong WPA2 password gives, counts 2.
+constexpr int REFUSED_MAX = 4;
+inline int g_refused = 0;           // this join's count so far
+inline uint32_t g_againAt = 0;      // millis() of the next try after one, 0 = none waiting
+inline int g_scanCh = 1;            // channel of the strongest network in the last scan: the hotspot starts there
 inline volatile uint8_t g_discReason = 0;  // set by the Wi-Fi event task
 inline uint32_t g_wx_next = 0;   // millis() of the next weather fetch
 inline volatile bool g_ntpOk = false;  // an NTP reply came since boot (then HTTP Date headers are not needed)
@@ -76,7 +83,9 @@ inline void wifi_load() {
 inline void store_scan(int n) {
   if (n < 0) return;  // failed scan: keep the last list
   g_netsN = 0;
+  int best = -128;
   for (int i = 0; i < n; i++) {
+    if (WiFi.RSSI(i) > best && WiFi.channel(i) <= 11) { best = WiFi.RSSI(i); g_scanCh = WiFi.channel(i); }  // 12-13: some phones can't see a hotspot there
     const String ssid = WiFi.SSID(i);
     if (ssid.isEmpty()) continue;  // hidden
     int k = 0;
@@ -92,6 +101,8 @@ inline void start_join(const WifiNet &w, bool test) {
   g_try = w;
   g_tryTest = test;
   g_discReason = 0;
+  g_refused = 0;
+  g_againAt = 0;
   WiFi.disconnect();
   WiFi.begin(w.ssid.c_str(), w.pass.length() ? w.pass.c_str() : nullptr);
   g_ns = NS_JOIN;
@@ -143,15 +154,24 @@ inline void net_sta_step() {
       // The router turning the password down, as opposed to "not found" or a timeout.
       const bool bad = r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
                        r == WIFI_REASON_HANDSHAKE_TIMEOUT || r == WIFI_REASON_MIC_FAILURE;
-      if (!bad && millis() - g_nsAt < JOIN_TIMEOUT_MS) {
-        if (r) WiFi.reconnect();  // one-off failures (busy router): try again until the timeout
+      if (bad) {
+        g_refused += r == WIFI_REASON_AUTH_FAIL ? 1 : 2;
+        Serial.printf("[net] %s refused the login (reason %d), %d of %d\n", g_try.ssid.c_str(), r, g_refused, REFUSED_MAX);
+      }
+      if (g_refused < REFUSED_MAX && millis() - g_nsAt < JOIN_TIMEOUT_MS) {
+        if (bad) g_againAt = (millis() + REFUSED_WAIT_MS) | 1;
+        else if (g_againAt ? int32_t(millis() - g_againAt) >= 0 : r != 0) {  // one-off failures (busy router): try again until the timeout
+          g_againAt = 0;
+          WiFi.reconnect();
+        }
         return;
       }
-      Serial.printf("[net] join %s failed (%s, reason %d)\n", g_try.ssid.c_str(), bad ? "password" : "timeout", r);
+      const bool refused = g_refused > 0;
+      Serial.printf("[net] join %s failed (%s, reason %d)\n", g_try.ssid.c_str(), refused ? "password" : "timeout", r);
       WiFi.disconnect();
       g_ns = NS_IDLE;
       g_retryAt = millis() + WIFI_RETRY_MS;
-      if (g_tryTest) { g_jr = bad ? JR_BADPASS : JR_FAIL; join_best_cached(); }  // back to a saved network
+      if (g_tryTest) { g_jr = refused ? JR_BADPASS : JR_FAIL; join_best_cached(); }  // back to a saved network
       return;
     }
   }
@@ -181,7 +201,8 @@ inline void net_web(bool on, bool home = false) {
       g_apPass = "";
       for (int i = 0; i < 8; i++) g_apPass += A[esp_random() % (sizeof A - 1)];
       WiFi.mode(WIFI_AP_STA);  // the home connection stays up next to the hotspot
-      WiFi.softAP(AP_SSID, g_apPass.c_str());
+      // On the strongest network's channel: joining one on another channel moves the hotspot there, and the phone can drop.
+      WiFi.softAP(AP_SSID, g_apPass.c_str(), g_scanCh);
       g_dns.start(53, "*", WiFi.softAPIP());  // captive portal: every name -> us
     }
     g_web.begin();
@@ -213,7 +234,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 6px}input.bad{b
 input{width:100%;height:47px;font:inherit;padding:0 14px;border:2px solid #000;border-radius:8px;background:#fff;color:#000}
 .city{position:relative}.sug{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:2px solid #000;border-radius:8px;z-index:1;overflow:hidden}
 .sug button{display:block;width:100%;text-align:left;padding:10px 14px;background:#fff;border:0;border-top:1px solid #000}
-.sug button:first-child{border-top:0}.sug b,.sug small{display:block}.sug small{font-size:13px;margin-top:2px}
+.sug button:first-child{border-top:0}.sug .note{margin:0;padding:10px 14px}.sug button+.note{border-top:1px solid #000}.sug b,.sug small{display:block}.sug small{font-size:13px;margin-top:2px}
 .btn{display:block;width:100%;height:54px;font-size:18px;font-weight:700;border:2px solid #000;border-radius:8px;background:#fff}
 .btn.k{color:#fff;background:#000;margin-top:22px}
 .dim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:5}
@@ -316,7 +337,10 @@ let GS=false,S={saved:[],scan:[]},view='setup',det='',pending=false,lat='',lon='
 const api=(p,b)=>fetch(p,b?{method:'POST',body:new URLSearchParams(b)}:{});
 const seen=s=>S.scan.find(n=>n.ssid===s);
 
-async function load(){try{S=await(await api('/api/status')).json()}catch(e){return}
+const timed=async u=>{const a=new AbortController(),w=setTimeout(()=>a.abort(),12000);  // JSON, or give up: a request can hang when the phone drops off the hotspot
+ try{const r=await fetch(u,{signal:a.signal});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(w)}};
+let jn=0,polling=false;  // jn: a status asked before Join was tapped would bring back the last try's result
+async function load(){const j=jn;try{const s=await timed('/api/status');if(j!==jn)return;S=s}catch(e){return}
  if(pending&&S.join&&S.join.state!=='busy'){pending=false;
   if(S.join.state==='badpass')alertBox(L('Incorrect password for “','Sai mật khẩu cho “')+S.join.ssid+'”');
   else if(S.join.state==='fail')alertBox(L('Couldn\'t join “','Không kết nối được “')+S.join.ssid+'”')}
@@ -326,7 +350,7 @@ async function load(){try{S=await(await api('/api/status')).json()}catch(e){retu
 
 function go(v,d){view=v;det=d||'';dirty=()=>false;
  if(v==='setup')counts();if(v==='todo')todoView();if(v==='task')taskView();if(v==='notes')notesView();if(v==='reader')readerView();if(v==='books')booksView();if(v==='rfonts')rfontsView();if(v==='note')noteView();if(v==='noteed')noteEdView();if(v==='bug')bugView();
- if(v==='profile'){$('name').value=S.name||'';nameOk(true);$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=GS?L('✓  Finish','✓  Hoàn tất'):L('✓  Save to Sticky','✓  Lưu vào Sticky')}
+ if(v==='profile'){cities();$('name').value=S.name||'';nameOk(true);$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=GS?L('✓  Finish','✓  Hoàn tất'):L('✓  Save to Sticky','✓  Lưu vào Sticky')}
  if(v==='gsdone'){const b=E('button',{className:'btn k',textContent:L('Done','Xong')});
   b.onclick=async()=>{b.disabled=true;spinBox(L('Turning off the hotspot…','Đang tắt điểm phát…'),L('Your phone goes back to its own Wi-Fi.','Điện thoại sẽ quay về Wi-Fi của bạn.'));  // 06y2a, until the phone leaves
    try{await api('/api/gs_done',{})}catch(e){}};  // the hotspot goes off: the phone returns to its own Wi-Fi
@@ -400,8 +424,8 @@ function render(){
   f.onclick=()=>alertBox(L('Forget “','Quên “')+det+'”?',L('Your Sticky will stop joining it.','Sticky sẽ không tự kết nối mạng này nữa.'),L('Forget','Quên'),async()=>{try{await api('/api/forget',{ssid:det})}catch(e){}history.back();load()});
   d.append(g,f)}}
 
-async function join(ssid,pass){pending=true;S.join={ssid,state:'busy'};render();
- try{await api('/api/join',{ssid,pass})}catch(e){}  // the hotspot can drop for a moment while the Sticky changes channel
+async function join(ssid,pass){jn++;pending=true;S.join={ssid,state:'busy'};render();
+ try{await api('/api/join',{ssid,pass})}catch(e){}jn++;  // the hotspot can drop for a moment while the Sticky changes channel
  }
 
 function close(){$('ov').replaceChildren()}
@@ -422,18 +446,30 @@ function alertBox(title,text,yes,fn){const b=E('div'),a=E('div',{className:'al'}
  else b.append(E('button',{textContent:'OK',onclick:close}));
  a.append(b);$('ov').replaceChildren(E('div',{className:'dim'}),a)}
 
-// City suggestions: through the Sticky when it is online, else straight from the phone (if it has another way out).
+// City suggestions: the Sticky's own list (/cities.txt, largest first) at once, from the first letter, then smaller places
+// online: through the Sticky when it is on Wi-Fi, else straight from the phone (if it has another way out).
+// One online lookup at a time, always for the newest text: each keeps the Sticky busy for 2-3 s, so one per letter piled up.
 // Picking one sends its lat/lon, so the Sticky never guesses between towns with the same name.
-const c=$('city'),l=$('sug');let t;
-async function places(q){try{const r=await api('/api/city?q='+encodeURIComponent(q));if(r.ok)return await r.json()}catch(e){}
- const d=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&name='+encodeURIComponent(q))).json();
+const c=$('city'),l=$('sug');let t,CT=null,cAsk=false,cWeb={q:'',ps:[]};
+const bare=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();  // accents don't matter
+const land=cc=>{try{return new Intl.DisplayNames([S.lang==='vi'?'vi':'en'],{type:'region'}).of(cc)}catch(e){return cc}};
+async function cities(){if(CT&&CT.length)return;try{const r=await api('/cities.txt');if(!r.ok)throw 0;
+ CT=(await r.text()).trim().split('\n').map(x=>{const[name,cc,lat,lon]=x.split('|');return{name,cc,lat,lon,k:bare(name)}})}catch(e){CT=[]}if(!l.hidden)sugs()}  // []: online only
+async function places(q){
+ try{return await timed('/api/city?q='+encodeURIComponent(q))}catch(e){}
+ const d=await timed('https://geocoding-api.open-meteo.com/v1/search?count=5&name='+encodeURIComponent(q));
  return(d.results||[]).map(p=>({name:p.name,region:[p.admin1,p.country].filter(Boolean).join(', '),lat:p.latitude,lon:p.longitude}))}
-c.oninput=()=>{lat=lon='';clearTimeout(t);const q=c.value.trim();
- if(q.length<2){l.hidden=true;return}
- t=setTimeout(async()=>{try{const ps=await places(q);if(c.value.trim()!==q)return;l.replaceChildren();
-  for(const p of ps){const b=E('button',{type:'button'},E('b',{textContent:p.name}),E('small',{textContent:p.region}));
-   b.onclick=()=>{c.value=p.name;lat=p.lat;lon=p.lon;l.hidden=true};l.append(b)}
-  l.hidden=!l.children.length}catch(e){l.hidden=true}},300)};
+function sugs(){const q=c.value.trim(),k=bare(q);l.replaceChildren();if(!q){l.hidden=true;return}
+ const a=CT||[],ps=[...a.filter(p=>p.k.startsWith(k)),...a.filter(p=>!p.k.startsWith(k)&&p.k.includes(' '+k))].slice(0,5);
+ for(const p of cWeb.ps)if((cWeb.q===q||bare(p.name).startsWith(k))&&!ps.some(o=>Math.abs(o.lat-p.lat)<.2&&Math.abs(o.lon-p.lon)<.2))ps.push(p);
+ for(const p of ps.slice(0,7)){const b=E('button',{type:'button'},E('b',{textContent:p.name}),E('small',{textContent:p.region||land(p.cc)}));
+  b.onclick=()=>{c.value=p.name;lat=p.lat;lon=p.lon;l.hidden=true};l.append(b)}
+ const wait=!CT||q.length>2&&cWeb.q!==q;
+ if(wait||!ps.length)l.append(E('p',{className:'note',textContent:wait?L('Searching…','Đang tìm…'):L('No city found','Không tìm thấy thành phố')}));
+ l.hidden=false}
+async function cityAsk(){const q=c.value.trim();if(cAsk||l.hidden||q.length<3||q===cWeb.q)return;
+ cAsk=true;let ps=[];try{ps=await places(q)}catch(e){}cWeb={q,ps};cAsk=false;if(!l.hidden){sugs();cityAsk()}}  // hidden: picked or closed meanwhile
+c.oninput=()=>{lat=lon='';sugs();clearTimeout(t);t=setTimeout(cityAsk,500)};
 document.addEventListener('click',e=>{if(!l.contains(e.target)&&e.target!==c)l.hidden=true});
 // 06l1 / 06y1b: the name can't be left blank; Required field shows until one is typed.
 function nameOk(ok){$('name').classList.toggle('bad',!ok);$('nreq').hidden=ok;return ok}$('name').oninput=()=>nameOk(true);
@@ -844,7 +880,7 @@ function bugView(){
   b(L('Report on GitHub','Báo lỗi trên GitHub'),'gh'),b(L('Report by email','Báo lỗi qua email'),'mail'),
   E('p',{className:'note',style:'margin:16px 0 0'},L('To attach the crash log: ','Đính kèm nhật ký sự cố: '),
    E('a',{href:'/api/log',download:'heysticky-log.txt',textContent:L('Download log','Tải nhật ký')})))}
-load();counts();setInterval(load,1500);
+load();counts();setInterval(async()=>{if(polling)return;polling=true;await load();polling=false},1500);  // one at a time: they piled up while the Sticky was busy
 </script></body></html>)HTML";
 
 // The page and its API answer only on the address 04j chose: the hotspot's, or (Home Wi-Fi) the home network's.
@@ -1190,6 +1226,11 @@ inline bool net_begin() {
   g_web.on("/font/b.woff", HTTP_GET, [] { font_send(WEBFONT_B, sizeof WEBFONT_B); });
   g_web.on("/api/status", HTTP_GET, api_status);
   g_web.on("/api/city", HTTP_GET, api_city);
+  g_web.on("/cities.txt", HTTP_GET, [] {
+    if (!web_ok()) return;
+    g_web.sendHeader("Cache-Control", "no-store");  // a new firmware can bring a new list
+    g_web.send_P(200, "text/plain; charset=utf-8", CITIES);
+  });
   g_web.on("/api/join", HTTP_POST, api_join);
   g_web.on("/api/forget", HTTP_POST, api_forget);
   g_web.on("/api/save", HTTP_POST, api_save);
@@ -1300,7 +1341,7 @@ inline bool net_weather(Weather &w) {
     cfg_set("utc_off", String(off));
     configTime(off, 0, "pool.ntp.org", "time.google.com");
   }
-  Serial.printf("[wx] %.1f (%.0f/%.0f) code=%d %s  utc%+ld\n", g_wx.temp, g_wx.hi, g_wx.lo, g_wx.code, wx_info(w.code).label, off);
+  Serial.printf("[wx] %.1f (%.0f/%.0f) code=%d %s  utc%+ld\n", w.temp, w.hi, w.lo, w.code, wx_info(w.code).label, off);
   return true;
 }
 

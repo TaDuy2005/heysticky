@@ -465,13 +465,19 @@ inline void draw_gs_scan() {  // 00b: the hotspot's QR between the steps; the ph
 inline void draw_gs_done() {  // 00c
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
+  if (g_asleep) {  // the QR scan ends on the phone, so the Sticky may be asleep before anyone looks: say how to wake it
+    ui_card(40, 52, 400, 88, 10, 3);
+    ui_icon(ICON_MOON, 58, 82);
+    ui_text(F_B25, TR("I'm asleep", "Đang ngủ"), 104, 61, 33);
+    ui_text(F_R25, TR("Press the top button", "Nhấn nút trên cùng"), 104, 95, 33);
+  }
   ui_icon(ICON_ALLSET, 70, 150);  // the 00a mascot, thumbs up
   ui_text(F_X40, TR("You're all set", "Xong rồi!"), W / 2, 470, 52, AL_CENTER);
   const String name = cfg_get("name");
   String s = name.length() ? TR("Hi " + name + "! ", "Chào " + name + "! ") : String();
   s += TR("Ready to get things done?", "Sẵn sàng bắt tay vào việc chưa?");
   ui_wrap(F_R30, s, 40, 538, 400, 40, 3, AL_CENTER);
-  ui_button(40, 712, 400, 72, true, nullptr, TR("Go to Home", "Về Trang chủ"));
+  if (!g_asleep) ui_button(40, 712, 400, 72, true, nullptr, TR("Go to Home", "Về Trang chủ"));  // touch is off asleep
 }
 
 // ---------- 04p-04t Report a bug (report.h) ----------

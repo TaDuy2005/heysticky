@@ -409,7 +409,8 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
   miniz (MIT), uzlib (zlib), Noto Sans (SIL OFL 1.1) and hyphenation patterns; notices in
   `third_party/crosspoint/licenses/`. JPEGDEC, PNGdec and AnimatedGIF (Apache-2.0), Larry Bank.
 - [JetBrains Mono](https://www.jetbrains.com/lp/mono/) font (SIL Open Font License 1.1, `fonts/OFL.txt`).
-- Weather and city search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data).
+- Weather and city search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data). Built-in city list:
+  [GeoNames](https://www.geonames.org/) (CC BY 4.0), shortened by `tools/make_cities.py`.
 - Pin map from Seeed's open-source sticky-2048 firmware.
 - AI Usage app icon: "gauge" from [Tabler Icons](https://tabler.io/icons) (MIT).
 - AI Usage limit-reading approach inspired by [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)
