@@ -22,9 +22,9 @@ enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_HOMEPAGE, SCR_HOMEART
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
                        SCR_BAMBU, SCR_BBWARN, SCR_BBLIST, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_POSTER, SCR_WALLS, SCR_WALL,  // 11, 11b, 11c
-                       SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
+                       SCR_GSWELCOME, SCR_GSLANG, SCR_GSAPPS, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_TNMOVE, SCR_TNFAIL, SCR_UPDATE,
-                       SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
+                       SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND, SCR_SETAPPS,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW, SCR_INTEG, SCR_INTINFO, SCR_INTRM };  // Settings last
 inline Screen g_screen = SCR_HOME;
 inline bool in(int x, int y, int x0, int y0, int w, int h) { return x >= x0 && x < x0 + w && y >= y0 && y < y0 + h; }
@@ -33,44 +33,28 @@ inline bool top_right(int x, int y) {  // Cancel / Clear / Back (turned: the rig
 }
 
 // ---------- Apps (01a page 1, 01g page 2) ----------
-struct Tile { int x, y; const Icon *icon; const char *label, *vi; bool later; };  // later: Phase 3, not built yet
-inline const Tile TILES[] = {
-  {40, 126, &ICON_APP_TODO, "To-do", "Việc cần làm", false},   {250, 126, &ICON_APP_NOTE, "Notes", "Ghi chú", false},
-  {40, 306, &ICON_APP_GEAR, "Settings", "Cài đặt", false},     {250, 306, &ICON_APP_BOOK, "Reader", "Đọc", false},
-  {40, 486, &ICON_APP_USAGE, "AI Usage", "Mức dùng AI", false}, {250, 486, &ICON_APP_BAMBU, "Bambu Lab", "Bambu Lab", false},
-};
-inline const Tile TILES2[] = {
-  {40, 126, &ICON_APP_HOMEPAGE, "Homepage", "Trang chủ", false},
-  {250, 126, &ICON_APP_HOME, "Home", "Nhà", true},
-  {40, 306, &ICON_APP_POSTER, "Poster", "Poster", false},
-};
+// The apps turned on in 04f, in enum AppId's order with no gaps: 6 a page, page 2 only when it has any.
+inline int tile_x(int i) { return 40 + 210 * (i % 2); }
+inline int tile_y(int i) { return 126 + 180 * (i / 2); }
 
 inline void draw_apps(bool second = false) {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   ui_text(F_X32, TR("Apps", "Ứng dụng"), 40, 64, 42);
-  const int n = second ? std::size(TILES2) : std::size(TILES);
-  for (int i = 0; i < n; i++) {
-    const Tile &t = second ? TILES2[i] : TILES[i];
-    if (t.later) {  // dashed, with "Phase 3" under the name (the name and phase don't fit on one line)
-      ui_card_dashed(t.x, t.y, 190, 160, 14, 3);
-      ui_icon(*t.icon, t.x + 65, t.y + 16);
-      ui_text(F_B25, TR(t.label, t.vi), t.x + 95, t.y + 84, 33, AL_CENTER);
-      ui_text(F_R20, TR("Phase 3", "Giai đoạn 3"), t.x + 95, t.y + 117, 27, AL_CENTER);
-      continue;
-    }
-    ui_card(t.x, t.y, 190, 160, 14, 3);
-    ui_icon(*t.icon, t.x + 65, t.y + 26);
-    ui_text(F_B25, TR(t.label, t.vi), t.x + 95, t.y + 101, 33, AL_CENTER);
+  const String off = apps_off();
+  for (int i = 0; i < APPS_PER_PAGE; i++) {
+    const int a = app_at(off, i + (second ? APPS_PER_PAGE : 0)), x = tile_x(i), y = tile_y(i);
+    if (a < 0) break;
+    ui_card(x, y, 190, 160, 14, 3);
+    ui_icon(*APP_UI[a].icon, x + 65, y + 26);
+    ui_text(F_B25, TR(APP_UI[a].label, APP_UI[a].vi), x + 95, y + 101, 33, AL_CENTER);
   }
-  ui_page_counter(second ? "3/3" : "2/3");
+  ui_page_counter(String(second ? "3/" : "2/") + (1 + app_pages(off)));  // page 1 is Home
 }
 
-inline int apps_hit(int x, int y, bool second = false) {
-  const Tile *ts = second ? TILES2 : TILES;
-  const int n = second ? int(std::size(TILES2)) : int(std::size(TILES));
-  for (int i = 0; i < n; i++)
-    if (!ts[i].later && x >= ts[i].x && x < ts[i].x + 190 && y >= ts[i].y && y < ts[i].y + 160) return i;
+inline int apps_hit(int x, int y, bool second = false) {  // the app tapped, or -1
+  for (int i = 0; i < APPS_PER_PAGE; i++)
+    if (in(x, y, tile_x(i), tile_y(i), 190, 160)) return app_at(apps_off(), i + (second ? APPS_PER_PAGE : 0));
   return -1;
 }
 
@@ -223,6 +207,7 @@ inline void draw_screen() {
     case SCR_WEBSETUP: draw_websetup(); break;
     case SCR_GSWELCOME: draw_gs_welcome(); break;
     case SCR_GSLANG: draw_gs_lang(); break;
+    case SCR_GSAPPS: draw_setapps(true); break;
     case SCR_GSSCAN: draw_gs_scan(); break;
     case SCR_GSDONE: draw_gs_done(); break;
     case SCR_TODO: draw_todo(); break;
@@ -265,6 +250,7 @@ inline void draw_screen() {
     case SCR_BUGGH: draw_bugqr(false); break;
     case SCR_BUGMAIL: draw_bugqr(true); break;
     case SCR_BUGREVIEW: draw_bugreview(); break;
+    case SCR_SETAPPS: draw_setapps(); break;
     case SCR_INTEG: draw_integ(); break;
     case SCR_INTINFO: draw_integ_info(); break;
     case SCR_INTRM: draw_integ_rm(); break;
@@ -698,9 +684,10 @@ inline void todo_tap(int x, int y) {  // the box ticks, the title opens 02e
 }
 
 inline void editor_tap(int x, int y) {
+  const bool poster = app_shown(APP_POSTER);  // off: Delete is in Wallpaper's place
   const Box cancel = ed_top(0), del = ed_top(1), wall = ed_btn(0), done = ed_btn(1);
   if (in(x, y, cancel.x - 8, 40, cancel.w + 12, 70)) { hw_beep(); show(SCR_TODO); return; }  // Cancel: nothing saved
-  if (in(x, y, del.x - 4, 40, del.w + 44, 70)) { hw_beep(); show(SCR_DELTASK); return; }
+  if (poster ? in(x, y, del.x - 4, 40, del.w + 44, 70) : in(x, y, wall.x, wall.y, wall.w, wall.h)) { hw_beep(); show(SCR_DELTASK); return; }
   const int rw = ed_right() - 40;  // the rows' width
   if (in(x, y, 40, row0(), rw, ROW_H)) { hw_beep(); g_ed.dlOpen = !g_ed.dlOpen; g_redraw = true; return; }
   if (g_ed.dlOpen && in(x, y, 40, date_y(), rw, ROW_H)) { hw_beep(); g_dlUndo = g_ed.dl; show(SCR_DATE); }
@@ -717,9 +704,18 @@ inline void editor_tap(int x, int y) {
 }
 
 
+inline void setapps_tap(int y) {  // 04f and 00a2: saved as it flips
+  const int r = srow_at(y, AROW_H, APP_CHOICES);
+  if (r < 0) return;
+  hw_beep();
+  app_toggle(APP_FIXED + r);
+  g_redraw = true;
+}
+
 inline void settings_tap(int x, int y) {
   if (x < 40 || x >= 440) return;
-  switch (srow_at(y, SROW_H, SR_COUNT)) {
+  switch (srow_at(y, IROW_H, SR_COUNT)) {
+    case SR_APPS: hw_beep(); show(SCR_SETAPPS); break;
     case SR_ROTATE: cfg_set("rotlock", set_rotlock() ? "0" : "1"); g_redraw = true; break;
     case SR_SOUND: hw_beep(); show(SCR_SOUND); break;
     case SR_CONFIG: hw_beep(); show(SCR_CONFIG); break;
@@ -996,8 +992,9 @@ inline bool focus_buttons(int d) {
   g_redraw = true;
   return true;
 }
+inline void apps_next() { if (app_pages(apps_off()) > 1) go(SCR_APPS2); }
 inline void button_down() { if (focus_buttons(-1)) return; if (scroll_screen()) scrolls(1); else back(); }
-inline void button_up() { if (focus_buttons(1)) return; if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); else if (g_screen == SCR_APPS) go(SCR_APPS2); }
+inline void button_up() { if (focus_buttons(1)) return; if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); else if (g_screen == SCR_APPS) apps_next(); }
 // Home asks first (02j) instead of losing a changed deadline.
 inline bool unsaved() {
   return (g_screen == SCR_TASK || g_screen == SCR_DATE || g_screen == SCR_TIME || g_screen == SCR_FOCUSSET) && !dl_same(g_ed.dl, g_ed.dl0);
@@ -1202,12 +1199,12 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
     else if (dx > 0 && g_screen == SCR_HOMEPAGE && g_hpPage > 0) scrolls(-1);
     else if (dx > 0 && g_screen == SCR_HOMEART && g_artPage > 0) scrolls(-1);
-    else if (dx > 0 && g_screen == SCR_HOME) { hw_beep(); open_poster(); }  // 11 is left of Home
+    else if (dx > 0 && g_screen == SCR_HOME) { if (app_shown(APP_POSTER)) { hw_beep(); open_poster(); } }  // 11 is left of Home
     else if (dx > 0) back();
     else if (g_screen == SCR_POSTER) go(SCR_HOME);
     else if (g_screen == SCR_TODO && g_view == TV_DAY && today_num() >= 0 && !g_dayList) { hw_beep(); g_dayList = true; g_dayPage = 0; g_redraw = true; }  // 02d -> 02d2
     else if (g_screen == SCR_HOME) go(SCR_APPS);
-    else if (g_screen == SCR_APPS) go(SCR_APPS2);
+    else if (g_screen == SCR_APPS) apps_next();
     else if (g_screen == SCR_USAGE || g_screen == SCR_HOMEPAGE || g_screen == SCR_HOMEART) scrolls(1);  // next page
     return;
   }
@@ -1223,11 +1220,17 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
         show(SCR_GSLANG);
       } else if (in(x0, y0, 40, 712, 400, 72)) {
         hw_beep();
-        if (!g_webOn) net_web(true);  // on since boot, unless 5 min passed with no phone (about 3 s to start)
-        show(SCR_GSSCAN);
+        show(SCR_GSAPPS);
       }
       return;
     }
+    case SCR_GSAPPS:
+      if (in(x0, y0, 40, 712, 400, 72)) {
+        hw_beep();
+        if (!g_webOn) net_web(true);  // on since boot, unless 5 min passed with no phone (about 3 s to start)
+        show(SCR_GSSCAN);
+      } else setapps_tap(y0);
+      return;
     case SCR_GSDONE: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); net_web(false); show(SCR_HOME); } return;  // setup is over
     case SCR_SETTINGS: settings_tap(x0, y0); return;
     case SCR_CONFIG: {  // City, Timezone, Refresh: set on the phone setup page
@@ -1266,6 +1269,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_USERFONT: userfont_tap(y0); return;
     case SCR_SLEEP: sleep_tap(y0); return;
     case SCR_SOUND: sound_tap(x0, y0); return;
+    case SCR_SETAPPS: setapps_tap(y0); return;
     case SCR_BUGNEW: bugnew_tap(x0, y0); return;
     case SCR_BUGGH: case SCR_BUGMAIL: bugqr_tap(x0, y0); return;
     case SCR_BUGREVIEW: bugreview_tap(x0, y0); return;
@@ -1281,22 +1285,19 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (ht == HT_NOTES) { hw_beep(); open_notes(); }
       return;
     }
-    case SCR_APPS: {
-      const int t = apps_hit(x0, y0);
-      if (t == 0) { hw_beep(); open_todo(); }
-      else if (t == 1) { hw_beep(); open_notes(); }
-      else if (t == 2) { hw_beep(); show(SCR_SETTINGS); }
-      else if (t == 3) { hw_beep(); open_library(); }
-      else if (t == 4) { hw_beep(); g_usReopened = true; open_usage(); }
-      else if (t == 5) { hw_beep(); open_bambu(); }
+    case SCR_APPS: case SCR_APPS2:
+      switch (apps_hit(x0, y0, g_screen == SCR_APPS2)) {
+        case APP_TODO: hw_beep(); open_todo(); break;
+        case APP_NOTES: hw_beep(); open_notes(); break;
+        case APP_SETTINGS: hw_beep(); show(SCR_SETTINGS); break;
+        case APP_READER: hw_beep(); open_library(); break;
+        case APP_USAGE: hw_beep(); g_usReopened = true; open_usage(); break;
+        case APP_BAMBU: hw_beep(); open_bambu(); break;
+        case APP_HOMEPAGE: hw_beep(); g_hpPage = g_homeLayout; show(SCR_HOMEPAGE); break;
+        case APP_POSTER: hw_beep(); open_walls(false); break;
+        default: break;
+      }
       return;
-    }
-    case SCR_APPS2: {
-      const int t = apps_hit(x0, y0, true);
-      if (t == 0) { hw_beep(); g_hpPage = g_homeLayout; show(SCR_HOMEPAGE); }
-      else if (t == 2) { hw_beep(); open_walls(false); }
-      return;
-    }
     case SCR_POSTER: return;
     case SCR_WALLS: {
       if (g_wallPick && top_right(x0, y0)) { go(SCR_TASK); return; }  // Back
@@ -1315,8 +1316,8 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       }
       return;
     }
-    case SCR_HOMEPAGE:
-      if (top_right(x0, y0)) go(SCR_APPS2);
+    case SCR_HOMEPAGE:  // Cancel: the Apps page it is on
+      if (top_right(x0, y0)) go(app_at(apps_off(), APPS_PER_PAGE) == APP_HOMEPAGE ? SCR_APPS2 : SCR_APPS);
       else if (in(x0, y0, 0, 260, 96, 160)) scrolls(-1);
       else if (in(x0, y0, 384, 260, 96, 160)) scrolls(1);
       else if (in(x0, y0, 40, 660, 400, 72) || in(x0, y0, 108, 134, 264, 412)) {
@@ -1343,7 +1344,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       return;
     case SCR_USPAIR: if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); show(SCR_WEBSETUP); } return;
     case SCR_USCONFIRM:
-      if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); us_pair_answer(true); us_after_pair(); }
+      if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); us_pair_answer(true); if (!app_shown(APP_USAGE)) app_toggle(APP_USAGE); us_after_pair(); }  // a Mac added: the app shows again
       else if (us_hit(g_usBtnB, x0, y0)) { hw_beep(); us_pair_answer(false); us_after_pair(); }  // Cancel keeps the old pairing
       return;
     case SCR_TODO: todo_tap(x0, y0); return;

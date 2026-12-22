@@ -3,6 +3,7 @@
 #pragma once
 #include <LittleFS.h>
 #include <Preferences.h>
+#include "apps.h"
 
 inline String cfg_get(const char *key, const char *def = "") {
   Preferences p;
@@ -25,6 +26,11 @@ inline void cfg_del(const char *key) {
   if (p.isKey(key)) p.remove(key);
   p.end();
 }
+
+// ---------- apps on the Apps screen (apps.h; key "apps_off", kept by updates like every key here) ----------
+inline String apps_off() { return cfg_get("apps_off"); }
+inline bool app_shown(int a) { return app_on(apps_off(), a); }
+inline void app_toggle(int a) { cfg_set("apps_off", app_flip(apps_off(), a)); }
 
 // ---------- On-Sticky files: LittleFS on the 6.75 MB "spiffs" partition (0x1910000, above 16 MB) ----------
 // To-do, Notes, AI note instructions and the crash log live here unless the owner moves To-do and Notes to the card.

@@ -676,7 +676,7 @@ inline void draw_home() {
       break;
     default: break;
   }
-  ui_page_counter("1/3");
+  ui_page_counter(String("1/") + (1 + app_pages(apps_off())));
 }
 
 inline void home_tick() {
