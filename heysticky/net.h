@@ -45,7 +45,7 @@ inline JoinResult g_jr = JR_NONE;
 constexpr int REFUSED_MAX = 4;
 inline int g_refused = 0;           // this join's count so far
 inline uint32_t g_tryAt = 0;        // millis() of the last try of this join
-inline uint32_t g_againAt = 0;      // millis() of the next try after a drop, 0 = none waiting
+inline uint32_t g_againAt = 0;      // millis() of the next try after a refusal, 0 = none waiting
 inline int g_scanCh = 1;            // channel of the strongest network in the last scan: the hotspot starts there
 inline volatile uint8_t g_discReason = 0;  // set by the Wi-Fi event task
 inline uint32_t g_wx_next = 0;   // millis() of the next weather fetch
@@ -163,18 +163,18 @@ inline void net_sta_step() {
       if (bad) g_refused += r == WIFI_REASON_AUTH_FAIL ? 1 : 2;
       if (r) Serial.printf("[net] join dropped (reason %d), refused %d of %d\n", r, g_refused, REFUSED_MAX);
       if (g_refused < REFUSED_MAX && millis() - g_nsAt < JOIN_TIMEOUT_MS) {
-        // Dropped, or silent for too long: a new try from the start, until the timeout. The first join from the setup page
-        // could go silent (it moves the hotspot, with the phone on it, to the home Wi-Fi's channel); a second one worked.
-        // The wait after a drop also keeps clear of the WiFi library, which reconnects by itself on the first drop after a
-        // start, auto-reconnect off or not (STA.cpp first_connect).
-        if (r) g_againAt = (millis() + REJOIN_WAIT_MS) | 1;
-        const bool stalled = millis() - g_tryAt >= JOIN_STALL_MS;
-        if (stalled || (g_againAt && int32_t(millis() - g_againAt) >= 0)) {
+        // Silent for too long: start over. The first join from the setup page could stop without a word (it moves the
+        // hotspot, with the phone on it, to the home Wi-Fi's channel); a second one worked.
+        if (millis() - g_tryAt >= JOIN_STALL_MS) {
+          Serial.printf("[net] join silent, starting over (channel %d, %d on the hotspot)\n", WiFi.channel(), WiFi.softAPgetStationNum());
+          join_try();
+        } else if (bad) g_againAt = (millis() + REJOIN_WAIT_MS) | 1;
+        // Any other drop: again at once. A router that still holds the connection from before a restart drops the first
+        // tries (reason 4) and lets in a quick one; with a wait before each it dropped them all.
+        else if (g_againAt ? int32_t(millis() - g_againAt) >= 0 : r != 0) {
           g_againAt = 0;
-          if (stalled || !WiFi.STA.connected()) {  // connected: only its address is still missing
-            Serial.printf("[net] join: new try (%s), channel %d, %d on the hotspot\n", stalled ? "silent" : "dropped", WiFi.channel(), WiFi.softAPgetStationNum());
-            join_try();
-          }
+          g_tryAt = millis();
+          if (!WiFi.STA.connected()) WiFi.reconnect();  // connected: only its address is still missing
         }
         return;
       }
