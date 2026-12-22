@@ -24,10 +24,10 @@
 ![HeySticky on a reTerminal Sticky, cycling through Home, To-do, voice input, Notes, Reader, AI Usage and Bambu Lab, each with a handwritten note pointing at what it does](assets/hero.gif)
 
 HeySticky is personal assistant firmware for the **Seeed reTerminal Sticky** (ESP32-S3, 3.97" e-paper, portrait).
-The screen is a dashboard you read at a glance: the clock and weather, today's to-dos, your notes, a book, your
-Claude, Codex and Gemini limits, or a 3D print in progress. You add things by holding a button and talking, or from a page on
-your phone. Every screen, the phone page and voice input work in **English and Tiếng Việt**, including sentences that
-mix both.
+The screen is a dashboard you read at a glance: the clock and weather, today's to-dos, one to-do as a poster, your
+notes, a book, your Claude, Codex and Gemini limits, or a 3D print in progress. You add things by holding a button and
+talking, or from a page on your phone. Every screen, the phone page and voice input work in **English and Tiếng
+Việt**, including sentences that mix both.
 
 > [!WARNING]
 > **Installed HeySticky older than v1.3.1 before 27 November 2026? Update once over USB.** Those installs use a flash
@@ -92,8 +92,15 @@ they were created. Stand the Sticky on its long edge and the lists, a task, Focu
 its timeline on the right, Week shows seven day cards, All two columns.</td>
 </tr>
 <tr>
-<td><img src="assets/screens/todo-deadline.png" alt="Task with deadline" width="200"></td>
-<td><b>Task details.</b> Deadline with date and 12-hour time, Created stamp, Delete and Done.</td>
+<td><img src="assets/screens/todo-deadline.png" alt="Task screen: Cancel and trash icon on top, deadline, Created, a Focus block with Start pomodoro, Wallpaper and Done" width="200"></td>
+<td><b>Task details.</b> Deadline with date and 12-hour time, Created stamp, and Focus: start a Pomodoro, Timer or
+Countdown from the task. <b>Wallpaper</b> puts it on the Poster; the trash icon deletes it.</td>
+</tr>
+<tr>
+<td><img src="assets/screens/poster.png" alt="Poster: a to-do in large letters with its deadline, on a wallpaper of a sleeping cat" width="200"></td>
+<td><b>Poster.</b> Keep one to-do in front of you, big, on one of 26 wallpapers (Everyday, Christmas, Lunar New Year,
+3D Printing). Open the to-do, tap <b>Wallpaper</b>, pick one, then <b>Show on Poster</b>. It sits left of Home with its
+deadline, turns with the Sticky and stays up while it sleeps. Tick or delete the to-do and it comes down.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/note.png" alt="Note view" width="200"></td>
