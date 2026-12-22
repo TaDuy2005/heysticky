@@ -574,21 +574,23 @@ inline int ed_btn_h() { return ed_compact() ? 60 : 67; }
 inline void draw_focus_block();  // focus_ui.h
 
 struct Box { int x, y, w, h; };
-inline Box ed_btn(int i) {  // 0 Wallpaper, 1 Done
+inline Box ed_btn(int i) {  // 0 Wallpaper (Delete while the Poster app is off), 1 Done
   if (landscape()) return i ? Box{632, 396, 128, 60} : Box{420, 396, 200, 60};
   return Box{40 + 206 * i, ed_btn_y(), 194, ed_btn_h()};
 }
 // The top bar's boxed Cancel and Delete icon (Figma 02e): 0 Cancel, 1 Delete, right-aligned on the top bar.
+// With the Poster app off, Cancel is alone there: Delete is ed_btn(0).
 inline Box ed_top(int i) {
   const int r = landscape() ? 760 : 440, y = landscape() ? 49 : 55;
   if (i) return {r - 44, y, 44, 44};
   const int w = ui_width(F_R25, TR("Cancel", "Huỷ")) + 28;
-  return {r - 54 - w, y, w, 44};
+  return {r - (app_shown(APP_POSTER) ? 54 : 0) - w, y, w, 44};
 }
 inline void ed_topbar() {
   const Box c = ed_top(0), d = ed_top(1);
   ui_card(c.x, c.y, c.w, c.h, 10, 3);
   ui_text(F_R25, TR("Cancel", "Huỷ"), c.x + c.w / 2, c.y + 6, 33, AL_CENTER);
+  if (!app_shown(APP_POSTER)) return;
   ui_card(d.x, d.y, d.w, d.h, 10, 3);
   ui_icon(ICON_TRASH24, d.x + 10, d.y + 10);
 }
@@ -637,7 +639,8 @@ inline void draw_task_editor() {
   draw_focus_block();
   ed_topbar();
   const Box wall = ed_btn(0), done = ed_btn(1);
-  ui_button(wall.x, wall.y, wall.w, wall.h, false, &ICON_POSTER24, TR("Wallpaper", "Hình nền"));
+  if (app_shown(APP_POSTER)) ui_button(wall.x, wall.y, wall.w, wall.h, false, &ICON_POSTER24, TR("Wallpaper", "Hình nền"));
+  else ui_button(wall.x, wall.y, wall.w, wall.h, false, &ICON_TRASH24, TR("Delete", "Xoá"));
   ui_button(done.x, done.y, done.w, done.h, true, &ICON_CHECK24, TR("Done", "Xong"));
 }
 

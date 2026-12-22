@@ -19,9 +19,9 @@ constexpr const char *SCR_NAME[] = {
     "notes", "note", "delnote", "discard", "tnpop", "sdbad", "focus", "fring", "workday", "focusset",
     "library", "book", "contents", "bookerr", "rdfont", "rdnosd", "listen", "working", "review", "done", "failed",
     "bambu", "bbwarn", "bblist", "usage", "uspair", "usconfirm", "uswarn", "poster", "walls", "wall",
-    "gswelcome", "gslang", "gsscan", "gsdone",
+    "gswelcome", "gslang", "gsapps", "gsscan", "gsdone",
     "settings", "config", "temp", "about", "sdcard", "files", "tnmove", "tnfail", "update",
-    "langfont", "syslang", "userfont", "sleep", "sound",
+    "langfont", "syslang", "userfont", "sleep", "sound", "setapps",
     "bugnew", "buggh", "bugmail", "bugreview"};
 static_assert(sizeof SCR_NAME / sizeof SCR_NAME[0] == SCR_BUGREVIEW + 1, "SCR_NAME must follow enum Screen");
 

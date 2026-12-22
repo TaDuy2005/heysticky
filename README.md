@@ -57,7 +57,8 @@ start. Notes, to-dos and settings stay.
 
 ### 2. Connect your phone
 
-A new Sticky opens **Get started**. Pick English or Tiếng Việt, then scan the QR code to join the Sticky's hotspot.
+A new Sticky opens **Get started**. Pick English or Tiếng Việt, choose your apps, then scan the QR code to join the
+Sticky's hotspot.
 The phone page opens by itself (or open `192.168.4.1`) and walks you through your Wi-Fi, then your name and city. Tap
 **Done** on the phone and the hotspot turns off.
 
@@ -142,7 +143,8 @@ turns itself off when the battery is empty.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/settings.png" alt="Settings" width="200"></td>
-<td><b>Settings.</b> Configuration (city, timezone, °C / °F, Auto-sleep), Lock rotate, Sound, Language &amp; Font,
+<td><b>Settings.</b> Configuration (city, timezone, °C / °F, Auto-sleep), Apps (turn off the ones you don't use: Reader,
+AI Usage, Bambu Lab, Poster; their data stays, and updates keep your choice), Lock rotate, Sound, Language &amp; Font,
 Integration (your paired Macs, Add a Mac, Wi-Fi Mode), Web setup, Software Update, Report a bug, About (SD card shows
 whether To-do and Notes are kept on the Sticky or the card, with <b>Move to SD card</b>).</td>
 </tr>
@@ -191,7 +193,7 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Apps | Swipe up from the bottom edge |
 | Back | DOWN, or swipe left-to-right (stops at an app's first screen; swipe up for Apps) |
 | Next / previous page (To-do, Notes) | Swipe up / down (pages loop) |
-| Apps page 2 (Home) | On Apps, swipe right-to-left or press UP |
+| Apps page 2 (with 7 or 8 apps on) | On Apps, swipe right-to-left or press UP |
 | Claude / Codex / Gemini page (AI Usage) | Swipe right-to-left or up / down, or DOWN / UP |
 | Scroll a note or SD Files | Swipe, or DOWN = later / UP = earlier |
 | Turn a book page (Reader) | Tap the right / left third, swipe up / down, or DOWN / UP |
@@ -356,7 +358,7 @@ tools/build.sh -u -p /dev/cu.usbmodemXXXX   # compile and upload
 Host tests for the data formats:
 
 ```bash
-for t in notes todo settings wifi reader; do c++ -std=c++17 -I heysticky tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
+for t in notes todo settings wifi reader apps; do c++ -std=c++17 -I heysticky tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
 The AI, report, Bambu and usage tests also need ArduinoJson (installed by the build profile):
@@ -407,7 +409,8 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
   miniz (MIT), uzlib (zlib), Noto Sans (SIL OFL 1.1) and hyphenation patterns; notices in
   `third_party/crosspoint/licenses/`. JPEGDEC, PNGdec and AnimatedGIF (Apache-2.0), Larry Bank.
 - [JetBrains Mono](https://www.jetbrains.com/lp/mono/) font (SIL Open Font License 1.1, `fonts/OFL.txt`).
-- Weather and city search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data).
+- Weather and city search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data). Built-in city list:
+  [GeoNames](https://www.geonames.org/) (CC BY 4.0), shortened by `tools/make_cities.py`.
 - Pin map from Seeed's open-source sticky-2048 firmware.
 - AI Usage app icon: "gauge" from [Tabler Icons](https://tabler.io/icons) (MIT).
 - AI Usage limit-reading approach inspired by [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)

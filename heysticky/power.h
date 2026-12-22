@@ -224,6 +224,7 @@ inline void power_sleep() {
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
   if (!stay) sleep_home();  // 01b / 01d
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
+  else if (gs_screen(g_screen)) show(g_screen);  // the moon; 00c also says how to wake it
   else if (live) { show(g_screen); live_changed(); }  // moon in; a Focus hides its buttons; asleep's face is the one shown
   else if (editor_screen()) sleep_bar();
   touch_power(false);
@@ -266,7 +267,7 @@ inline void power_sleep() {
   g_lastInput = millis();
   if (g_ringAt) show(SCR_FRING);
   else if (!stay) sleep_home();
-  else if (g_screen == SCR_BOOK || live) show(g_screen);  // moon gone, buttons back
+  else if (g_screen == SCR_BOOK || gs_screen(g_screen) || live) show(g_screen);  // moon gone, buttons back
   else if (editor_screen()) sleep_bar();
 }
 

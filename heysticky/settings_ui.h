@@ -27,9 +27,9 @@ inline int srow_at(int y, int h, int n) {  // row index under y, or -1
 }
 
 // ---------- 04 Settings ----------
-enum SetRow : uint8_t { SR_CONFIG, SR_ROTATE, SR_SOUND, SR_LANG, SR_INTEG, SR_WEB, SR_UPDATE, SR_BUG, SR_ABOUT, SR_COUNT };
+enum SetRow : uint8_t { SR_CONFIG, SR_APPS, SR_ROTATE, SR_SOUND, SR_LANG, SR_INTEG, SR_WEB, SR_UPDATE, SR_BUG, SR_ABOUT, SR_COUNT };
 inline const struct { const Icon *icon; const char *label, *vi; } SET_ROWS[SR_COUNT] = {
-  {&ICON_SET_CONFIG, "Configuration", "Cấu hình"}, {&ICON_SET_ROTATE, "Lock rotate", "Khóa xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
+  {&ICON_SET_CONFIG, "Configuration", "Cấu hình"}, {&ICON_SET_APPS, "Apps", "Ứng dụng"}, {&ICON_SET_ROTATE, "Lock rotate", "Khóa xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
   {&ICON_SET_LANG, "Language & Font", "Ngôn ngữ & Phông"}, {&ICON_SET_PLUG, "Integration", "Tích hợp"},
   {&ICON_SET_WEB, "Web setup", "Cài đặt qua web"}, {&ICON_SET_UPDATE, "Software Update", "Cập nhật phần mềm"}, {&ICON_SET_BUG, "Report a bug", "Báo lỗi"}, {&ICON_SET_ABOUT, "About", "Thông tin"},
 };
@@ -42,14 +42,47 @@ inline void draw_settings() {
   ui_status_bar(ui_battery_pct());
   ui_topbar(TR("Settings", "Cài đặt"), "");
   for (int i = 0; i < SR_COUNT; i++) {
-    const int y = SROW_TOP + i * SROW_H;
-    ui_icon(*SET_ROWS[i].icon, 40, y + 20);
-    ui_text(F_B28, TR(SET_ROWS[i].label, SET_ROWS[i].vi), 86, y + 17, 37);
-    if (i == SR_ROTATE) ui_toggle(372, y + 17, set_rotlock());
-    else ui_icon(ICON_CHEV, 414, y + 23);
-    if (i == SR_SOUND) ui_text(F_R25, g_sound ? TR("On", "Bật") : TR("Off", "Tắt"), 406, y + 19, 33, AL_RIGHT);
-    display.fillRect(40, y + SROW_H - 1, 400, 1, INK);
+    const int y = SROW_TOP + i * IROW_H;  // 66: ten rows of 72 would run off the screen
+    ui_icon(*SET_ROWS[i].icon, 40, y + 17);
+    ui_text(F_B28, TR(SET_ROWS[i].label, SET_ROWS[i].vi), 86, y + 14, 37);
+    if (i == SR_ROTATE) ui_toggle(372, y + 14, set_rotlock());
+    else ui_icon(ICON_CHEV, 414, y + 20);
+    if (i == SR_SOUND) ui_text(F_R25, g_sound ? TR("On", "Bật") : TR("Off", "Tắt"), 406, y + 16, 33, AL_RIGHT);
+    if (i == SR_APPS) ui_text(F_R25, String(app_choices_on(apps_off())) + TR(" of ", "/") + APP_CHOICES, 406, y + 16, 33, AL_RIGHT);
+    display.fillRect(40, y + IROW_H - 1, 400, 1, INK);
   }
+}
+
+// ---------- 04f Apps, and 00a2 in Get started: a toggle for each app that can be off ----------
+inline const struct { const Icon *icon; const char *label, *vi, *sub, *subVi; } APP_UI[] = {  // sub: 20 characters fit
+  {&ICON_APP_TODO, "To-do", "Việc cần làm", "", ""}, {&ICON_APP_NOTE, "Notes", "Ghi chú", "", ""},
+  {&ICON_APP_HOMEPAGE, "Homepage", "Trang chủ", "", ""}, {&ICON_APP_GEAR, "Settings", "Cài đặt", "", ""},
+  {&ICON_APP_BOOK, "Reader", "Đọc", "Books on the SD card", "Sách trên thẻ SD"},
+  {&ICON_APP_USAGE, "AI Usage", "Mức dùng AI", "Limits from your Mac", "Hạn mức từ máy Mac"},
+  {&ICON_APP_BAMBU, "Bambu Lab", "Bambu Lab", "Your 3D printer", "Máy in 3D của bạn"},
+  {&ICON_APP_POSTER, "Poster", "Poster", "A to-do on wallpaper", "Việc trên hình nền"},
+};
+static_assert(sizeof APP_UI / sizeof APP_UI[0] == APP_COUNT, "APP_UI must follow enum AppId");
+
+constexpr int AROW_H = 96;
+inline void draw_setapps(bool gs = false) {  // gs: 00a2
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(gs ? TR("Choose your apps", "Chọn ứng dụng") : TR("Apps", "Ứng dụng"), "");
+  const String off = apps_off();
+  for (int i = 0; i < APP_CHOICES; i++) {
+    const auto &a = APP_UI[APP_FIXED + i];
+    const int y = SROW_TOP + i * AROW_H;
+    ui_icon(*a.icon, 40, y + 17);
+    ui_text(F_B28, TR(a.label, a.vi), 117, y + 15, 37);
+    ui_text(F_R20, TR(a.sub, a.subVi), 117, y + 54, 26);
+    ui_toggle(372, y + 29, app_on(off, APP_FIXED + i));
+    display.fillRect(40, y + AROW_H - 1, 400, 1, INK);
+  }
+  ui_wrap(F_R25, gs ? TR("You can change this later in Settings.", "Bạn có thể đổi lại sau trong Cài đặt.")
+                    : TR("To-do, Notes, Homepage and Settings are always on.", "Việc cần làm, Ghi chú, Trang chủ và Cài đặt luôn bật."),
+          40, SROW_TOP + APP_CHOICES * AROW_H + 20, 400, 33, 3);
+  if (gs) ui_button(40, 712, 400, 72, true, nullptr, TR("Continue", "Tiếp tục"));
 }
 
 // ---------- 04d Software Update (Figma has the up-to-date state; the others reuse its layout) ----------
@@ -400,7 +433,7 @@ inline void draw_websetup(bool loading = false) {  // loading: toggle already On
   ui_text(F_R25, TR("It may open by itself.", "Trang có thể tự mở."), W / 2, 689, 35, AL_CENTER);
 }
 
-// ---------- 00a-00c Get started: the first start, with no saved Wi-Fi and no name (screens.h gs_*) ----------
+// ---------- 00a-00c Get started (00a2 is draw_setapps): the first start, with no saved Wi-Fi and no name (screens.h gs_*) ----------
 inline void draw_gs_welcome() {  // 00a, English only: the language is picked next (00a1)
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
@@ -432,13 +465,19 @@ inline void draw_gs_scan() {  // 00b: the hotspot's QR between the steps; the ph
 inline void draw_gs_done() {  // 00c
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
+  if (g_asleep) {  // the QR scan ends on the phone, so the Sticky may be asleep before anyone looks: say how to wake it
+    ui_card(40, 52, 400, 88, 10, 3);
+    ui_icon(ICON_MOON, 58, 82);
+    ui_text(F_B25, TR("I'm asleep", "Đang ngủ"), 104, 61, 33);
+    ui_text(F_R25, TR("Press the top button", "Nhấn nút trên cùng"), 104, 95, 33);
+  }
   ui_icon(ICON_ALLSET, 70, 150);  // the 00a mascot, thumbs up
   ui_text(F_X40, TR("You're all set", "Xong rồi!"), W / 2, 470, 52, AL_CENTER);
   const String name = cfg_get("name");
   String s = name.length() ? TR("Hi " + name + "! ", "Chào " + name + "! ") : String();
   s += TR("Ready to get things done?", "Sẵn sàng bắt tay vào việc chưa?");
   ui_wrap(F_R30, s, 40, 538, 400, 40, 3, AL_CENTER);
-  ui_button(40, 712, 400, 72, true, nullptr, TR("Go to Home", "Về Trang chủ"));
+  if (!g_asleep) ui_button(40, 712, 400, 72, true, nullptr, TR("Go to Home", "Về Trang chủ"));  // touch is off asleep
 }
 
 // ---------- 04p-04t Report a bug (report.h) ----------
