@@ -58,7 +58,7 @@ int main() {
   assert(ymd(ymd_num("2026-12-31") + 1) == "2027-01-01");
 
   // 12-hour times; hour entry takes 1-12
-  assert(hm12(0) == "12:00 AM" && hm12(9 * 60 + 5) == "9:05 AM" && hm12(12 * 60) == "12:00 PM" && hm12(23 * 60 + 59) == "11:59 PM");
+  assert(hm_text(0) == "12:00 AM" && hm_text(9 * 60 + 5) == "9:05 AM" && hm_text(12 * 60) == "12:00 PM" && hm_text(23 * 60 + 59) == "11:59 PM");
   {
     TimeEntry te;
     assert(time_digit(te, '1') && time_digit(te, '2') && te.f[0] == "12" && te.active == 1);  // 12 fills the hour
@@ -69,6 +69,22 @@ int main() {
     te = TimeEntry();
     assert(time_digit(te, '0') && !time_digit(te, '0') && te.f[0] == "0");                   // 00 refused
   }
+
+  // 24-hour times (Settings > Configuration > Time format); hour entry takes 00-23
+  g_h24 = true;
+  assert(hm_text(0) == "00:00" && hm_text(9 * 60 + 5) == "09:05" && hm_text(12 * 60) == "12:00" && hm_text(23 * 60 + 59) == "23:59");
+  assert(todo_label(todo_parse("- [ ] a @due(2026-11-17 19:00)"), "2026-11-17 10:30") == "Today 19:00");
+  assert(poster_due("2026-12-19 18:00") == "Due Sat 19 Dec, 18:00");
+  {
+    TimeEntry te;
+    assert(time_digit(te, '0') && time_digit(te, '0') && te.f[0] == "00" && te.active == 1);  // 00 is midnight
+    te = TimeEntry();
+    assert(time_digit(te, '2') && !time_digit(te, '4') && time_digit(te, '3') && te.f[0] == "23" && te.active == 1);  // 24 refused
+    te = TimeEntry();
+    assert(time_digit(te, '3') && te.f[0] == "03" && te.active == 1);                        // 3 -> 03
+    assert(time_digit(te, '5') && time_digit(te, '9') && te.f[1] == "59");
+  }
+  g_h24 = false;
 
   // labels at Tue 2026-11-17 10:30
   const String now = "2026-11-17 10:30";

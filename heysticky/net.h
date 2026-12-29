@@ -750,8 +750,8 @@ const ico=b=>H('<svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'],MS=MON.map(m=>m.slice(0,3));
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DV=['CN','T2','T3','T4','T5','T6','T7'];
 const fmtDate=s=>{const[y,m,d]=s.split('-').map(Number),w=new Date(Date.UTC(y,m-1,d)).getUTCDay();return L(DAYS[w]+' '+d+' '+MS[m-1]+' '+y,DV[w]+' '+p2(d)+'/'+p2(m)+'/'+y)};
-const fmtTime=t=>{const h=Math.floor(t/60);return((h+11)%12+1)+':'+p2(t%60)+' '+(h>=12?'PM':'AM')};
-const stamp=c=>dmy(c)+(c&&c.length==16?' '+fmtTime(+c.slice(11,13)*60+ +c.slice(14)):'');  // "20/11/26 9:05 AM"
+const fmtTime=t=>{const h=Math.floor(t/60);return S.h24?p2(h)+':'+p2(t%60):((h+11)%12+1)+':'+p2(t%60)+' '+(h>=12?'PM':'AM')};
+const stamp=c=>dmy(c)+(c&&c.length==16?' '+fmtTime(+c.slice(11,13)*60+ +c.slice(14)):'');  // "20/11/26 9:05 AM" / "20/11/26 09:05"
 const VOICE=()=>L('Add one here, or hold ● on the Sticky to add one by voice.','Thêm ở đây, hoặc giữ ● trên Sticky để thêm bằng giọng nói.');
 const empty=(t,h)=>E('div',{className:'emp'},E('b',{textContent:t}),E('p',{textContent:h}));
 const sw=on=>E('input',{type:'checkbox',className:'sw',checked:on});
@@ -770,7 +770,7 @@ async function todoView(){const v=$('v-todo'),d=await getJ('/api/todo');if(!d)re
   const r=E('div',{className:'r',role:'button',tabIndex:0},cb,tx,E('span',{className:'ch',textContent:'›'}));r.onclick=()=>nav('task',String(t.i));return r});
  v.replaceChildren(add,E('div',{className:'g'},...rows))}
 
-// 06p: Date and Time each have a switch; on, a month calendar / an hour : min : AM-PM wheel opens (tap the name to show / hide it).
+// 06p: Date and Time each have a switch; on, a month calendar / an hour : min : AM-PM wheel (24-hour: hour : min) opens (tap the name to show / hide it).
 // Same deadline rules as the Sticky: Date only = a date-only deadline, Time only = today at that time.
 function taskView(){const v=$('v-task'),nw=det==='new',src=nw?null:TD.tasks.find(t=>String(t.i)===det);
  if(!nw&&!src){v.replaceChildren();return}
@@ -790,13 +790,13 @@ function taskView(){const v=$('v-task'),nw=det==='new',src=nw?null:TD.tasks.find
   for(let i=0;i<lead;i++)g.append(E('span'));
   for(let d=1;d<=n;d++){const s=y+'-'+p2(m)+'-'+p2(d),b=E('button',{type:'button',textContent:d,className:(s===T.date?'sel':'')+(s===today?' td':'')});b.onclick=()=>{T.date=s;draw()};g.append(b)}
   return E('div',{className:'cal'},E('div',{className:'mh'},E('b',{textContent:L(MON[m-1]+' '+y,'Tháng '+m+' '+y)}),pv,nx),g)};
- const wheel=()=>{const h=Math.floor(T.time/60);let hi=h%12,mm=T.time%60,ap=h>=12?1:0;
+ const wheel=()=>{const h=Math.floor(T.time/60);const h24=S.h24;let hi=h24?h:h%12,mm=T.time%60,ap=!h24&&h>=12?1:0;
   const upd=()=>{T.time=(hi+ap*12)*60+mm;tSub.textContent=fmtTime(T.time)};
   const col=(vals,idx,on)=>{const c=E('div',{className:'col'},E('i'),...vals.map((t,k)=>{const d=E('div',{textContent:t});d.onclick=()=>c.scrollTo({top:k*36,behavior:'smooth'});return d}),E('i'));
    const mark=k=>[...c.children].forEach((d,j)=>{d.style.color=j-1===k?'#000':'#999';d.style.fontWeight=j-1===k?'700':''});mark(idx);
    c.dataset.i=idx;let tm;c.onscroll=()=>{clearTimeout(tm);tm=setTimeout(()=>{const k=Math.round(c.scrollTop/36);mark(k);on(k);upd()},120)};return c};
-  return E('div',{className:'wh'},E('div',{className:'band'}),col(['12','1','2','3','4','5','6','7','8','9','10','11'],hi,k=>hi=k),E('span',{className:'co',textContent:':'}),
-   col([...Array(60)].map((_,k)=>p2(k)),mm,k=>mm=k),col(['AM','PM'],ap,k=>ap=k))};
+  return E('div',{className:'wh'},E('div',{className:'band'}),col(h24?[...Array(24)].map((_,k)=>p2(k)):['12','1','2','3','4','5','6','7','8','9','10','11'],hi,k=>hi=k),E('span',{className:'co',textContent:':'}),
+   col([...Array(60)].map((_,k)=>p2(k)),mm,k=>mm=k),...(h24?[]:[col(['AM','PM'],ap,k=>ap=k)]))};
  function draw(){tSub=E('small',{textContent:T.time>=0?fmtTime(T.time):''});
   const dr=head('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',L('Date','Ngày'),E('small',{textContent:T.date?fmtDate(T.date):''}),!!T.date,
    on=>{T.date=on?T.date||today:'';T.dOpen=on;if(on)[T.cy,T.cm]=T.date.split('-').map(Number);draw()},()=>{T.dOpen=!T.dOpen;draw()});
@@ -949,6 +949,7 @@ inline void api_status() {
   d["wifi_on"] = g_wifiOn;
   d["home"] = g_webHome;  // 04j Home Wi-Fi: the page shows its warning
   d["lang"] = g_vi ? "vi" : "en";
+  d["h24"] = g_h24;
   d["gs"] = g_gsOn;  // Get started: the page shows 06y, then 06y1
   d["font"] = cfg_get("font");
   if (g_jr != JR_NONE) {

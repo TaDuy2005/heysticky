@@ -131,17 +131,18 @@ inline int todo_due_today(const std::vector<Task> &ts, const String &now) {  // 
   return n;
 }
 
-// Every time shown is 12-hour with AM/PM, in both languages (user choice, 2026-11-20). Files keep 24-hour.
-inline String hm12(int mins) {  // 0..1439 -> "9:05 AM", "12:00 PM"
+// Every time shown is 12-hour with AM/PM, or 24-hour if chosen (g_h24), in both languages. Files keep 24-hour.
+inline String hm_text(int mins) {  // 0..1439 -> "9:05 AM", "12:00 PM"; 24-hour "09:05", "12:00"
   const int h = mins / 60 % 24;
   char b[9];
-  snprintf(b, sizeof b, "%d:%02d %s", (h + 11) % 12 + 1, mins % 60, h < 12 ? "AM" : "PM");
+  if (g_h24) snprintf(b, sizeof b, "%02d:%02d", h, mins % 60);
+  else snprintf(b, sizeof b, "%d:%02d %s", (h + 11) % 12 + 1, mins % 60, h < 12 ? "AM" : "PM");
   return b;
 }
 
-inline String short_hm(const String &due) {  // "2026-11-17 19:00" -> "7:00 PM"; "" for a date-only due
+inline String short_hm(const String &due) {  // "2026-11-17 19:00" -> "7:00 PM" / "19:00"; "" for a date-only due
   if (due.length() != 16) return "";
-  return hm12(due.substring(11, 13).toInt() * 60 + due.substring(14).toInt());
+  return hm_text(due.substring(11, 13).toInt() * 60 + due.substring(14).toInt());
 }
 
 inline String day_month(long n) {  // "24/11", both languages
@@ -180,17 +181,17 @@ inline String poster_due(const String &due) {  // "Due Sat 20 Dec, 6:00 PM" / "H
          (hm.length() ? ", " + hm : String(""));
 }
 
-// ---------- 02h Time entry: hour (1-12) and minute fields typed on a number pad, plus AM | PM ----------
-struct TimeEntry { String f[2]; int active = 0; bool fresh = true; bool pm = false; };  // f[0] = 1..12; fresh: next digit replaces the field
+// ---------- 02h Time entry: hour (1-12, or 0-23 in 24-hour) and minute fields typed on a number pad, plus AM | PM in 12-hour ----------
+struct TimeEntry { String f[2]; int active = 0; bool fresh = true; bool pm = false; };  // f[0] = the hour; fresh: next digit replaces the field
 
 // Typing fills the hour, then the minute. A first digit that cannot start a valid value is
 // taken as "0d" (9 -> 09). Returns false when the digit would make an invalid time.
 inline bool time_digit(TimeEntry &te, char c) {
   String &f = te.f[te.active];
   if (te.fresh || f.length() >= 2) { f = ""; te.fresh = false; }
-  if (!f.length() && c - '0' > (te.active ? 5 : 1)) f = "0";
+  if (!f.length() && c - '0' > (te.active ? 5 : g_h24 ? 2 : 1)) f = "0";
   f += c;
-  if (f.toInt() > (te.active ? 59 : 12) || (!te.active && f == "00")) { f = f.substring(0, f.length() - 1); return false; }
+  if (f.toInt() > (te.active ? 59 : g_h24 ? 23 : 12) || (!te.active && !g_h24 && f == "00")) { f = f.substring(0, f.length() - 1); return false; }
   if (f.length() == 2 && te.active == 0) { te.active = 1; te.fresh = true; }
   return true;
 }

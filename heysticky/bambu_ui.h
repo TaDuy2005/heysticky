@@ -176,7 +176,7 @@ inline void draw_bambu_body(const BambuState &s) {
       const time_t at = time(nullptr) + s.minutes * 60;
       tm e;
       localtime_r(&at, &e);
-      done = String(TR("Done ", "Xong ")) + hm12(e.tm_hour * 60 + e.tm_min);
+      done = String(TR("Done ", "Xong ")) + hm_text(e.tm_hour * 60 + e.tm_min);
     }
     ui_text(F_R20, done, 40, g.statY + 40, 26);
     ui_text(F_X30, s.layers > 0 ? String(max(s.layer, 0)) + "/" + s.layers : String("--"), g.layerX, g.statY, 40);

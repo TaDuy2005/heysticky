@@ -51,10 +51,12 @@ int main() {
   tm t = {};
   t.tm_hour = 16; t.tm_min = 10; t.tm_wday = 3;
   assert(eq(us_when(t, 3600, false, b, sizeof b), "at 4:10 PM") && eq(us_when(t, 3600, true, b, sizeof b), "lúc 4:10 PM"));
+  assert(eq(us_when(t, 3600, false, b, sizeof b, true), "at 16:10") && eq(us_when(t, 3 * 86400, true, b, sizeof b, true), "T4 16:10"));
   t.tm_hour = 7; t.tm_min = 0; t.tm_wday = 6;
   assert(eq(us_when(t, 3 * 86400, false, b, sizeof b), "Sat 7:00 AM") && eq(us_when(t, 3 * 86400, true, b, sizeof b), "T7 7:00 AM"));
   t.tm_hour = 0; t.tm_min = 5; t.tm_wday = 0;
   assert(eq(us_when(t, 2 * 86400, false, b, sizeof b), "Sun 12:05 AM") && eq(us_when(t, 2 * 86400, true, b, sizeof b), "CN 12:05 AM"));
+  assert(eq(us_when(t, 2 * 86400, false, b, sizeof b, true), "Sun 00:05"));
 
   // "Updated … ago".
   assert(eq(us_ago(20, false, b, sizeof b), "Updated just now") && eq(us_ago(75, false, b, sizeof b), "Updated 1 min ago"));

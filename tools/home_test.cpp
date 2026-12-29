@@ -71,6 +71,8 @@ int main() {
   assert(hm == "9:41" && hp == "09" && mp == "41" && ap == "AM");
   home_split_clock("12:05 PM", hm, hp, mp, ap);
   assert(hm == "12:05" && hp == "12" && mp == "05" && ap == "PM");
+  home_split_clock("09:41", hm, hp, mp, ap);  // 24-hour
+  assert(hm == "09:41" && hp == "09" && mp == "41" && ap == "");
   home_split_clock("--:--", hm, hp, mp, ap);
   assert(hm == "--:--" && hp == "--" && mp == "--" && ap == "");
 

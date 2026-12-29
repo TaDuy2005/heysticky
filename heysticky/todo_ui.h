@@ -49,7 +49,7 @@ inline bool focus_live();              // focus_ui.h
 
 inline long today_num() { const String n = now_key(); return n.length() ? ymd_num(n) : -1; }
 inline long view_day() { return g_day >= 0 ? g_day : today_num(); }
-inline String hm_short(int mins) { return String((mins / 60 % 24 + 11) % 12 + 1) + ":" + (mins % 60 < 10 ? "0" : "") + String(mins % 60); }  // "9:05"
+inline String hm_short(int mins) { return g_h24 ? hm_text(mins) : String((mins / 60 % 24 + 11) % 12 + 1) + ":" + (mins % 60 < 10 ? "0" : "") + String(mins % 60); }  // "9:05"; 24-hour "09:05"
 inline int due_min(const Task &t) { return t.due.length() == 16 ? t.due.substring(11, 13).toInt() * 60 + t.due.substring(14).toInt() : -1; }
 inline long due_day(const Task &t) { return t.due.length() ? ymd_num(t.due) : -1; }
 inline String d_mon(long n) {  // "16 Dec" / "16/12"
@@ -123,7 +123,10 @@ inline String day_count(long day) {  // "2/10": done / all that day
 }
 inline int now_min() { const String n = now_key(); return n.length() ? n.substring(11, 13).toInt() * 60 + n.substring(14).toInt() : 0; }
 inline int day_sec() { return g_daySec >= 0 ? g_daySec : view_day() == today_num() ? now_min() / 480 : 1; }
-inline String hour_ampm(int h) { return String((h + 11) % 12 + 1) + (h < 12 ? " AM" : " PM"); }
+inline String hour_label(int h, bool ampm) {  // the ruler: "8 AM", "9"; 24-hour "08", "09"
+  if (g_h24) return hhmm(h * 60).substring(0, 2);
+  return String((h + 11) % 12 + 1) + (!ampm ? "" : h < 12 ? " AM" : " PM");
+}
 
 // The Overdue bar (one line across in portrait or wide landscape, two lines in the landscape left column): the first overdue task and its Today box.
 inline int g_ovd[4] = {40, OVD_Y, 400, 44};  // the bar now, for taps
@@ -201,7 +204,7 @@ inline void draw_day() {
       if (!g_tasks[i].done && g_tasks[i].due.length() && due_day(g_tasks[i]) < today) { if (g_overdue < 0) g_overdue = i; n++; }
     if (g_overdue >= 0) day_overdue(n, wide);
   }
-  // The ruler: a label each hour, AM / PM on the first and last; a tick each half hour.
+  // The ruler: a label each hour, AM / PM on the first and last (12-hour); a tick each half hour.
   const int top = wide ? (g_overdue >= 0 ? 212 : 160) : L ? 120 : (g_overdue >= 0 ? RULER_Y : RULER_TOP);
   const int end = L ? 456 : noAny ? 758 : RULER_END, span = end - top;
   const int rx = L && !wide ? 412 : 100, rowX = L && !wide ? 446 : 134, right = L ? 760 : 440;  // ruler, rows, right edge
@@ -211,7 +214,7 @@ inline void draw_day() {
     const int y = at_y(s0 + 60 * h), hr = (s0 / 60 + h) % 24;
     display.fillRect(rx + 3, y - 1, 12, 3, INK);
     if (h < 8) display.fillRect(rx + 3, at_y(s0 + 60 * h + 30) - 1, 6, 2, INK);
-    ui_text(F_R20, h == 0 || h == 8 ? hour_ampm(hr) : String((hr + 11) % 12 + 1), rx - 12, y - 13, 26, AL_RIGHT);
+    ui_text(F_R20, hour_label(hr, h == 0 || h == 8), rx - 12, y - 13, 26, AL_RIGHT);
   }
   ui_scrollbar(top, span, sec, 1, 3, L ? 775 : 455);
   const bool live = day == today && nowMin >= s0 && nowMin < s0 + 480;
@@ -307,7 +310,7 @@ inline void draw_day_list() {
     }
     const Task &t = g_tasks[rows[s.item]];
     const int m = due_min(t);
-    const String at = s.item < nOver ? d_mon(due_day(t)) : m >= 0 ? hm12(m) : String("");
+    const String at = s.item < nOver ? d_mon(due_day(t)) : m >= 0 ? hm_text(m) : String("");
     checkbox(x, y + 2, 28, t.done);
     const int tw = at.length() ? ui_text(F_R20, at, x + colW, y + 4, 26, AL_RIGHT) + 10 : 0;
     task_title(t, F_B25, x + 40, y, colW - 40 - tw);
@@ -545,7 +548,7 @@ inline String dmy(long n) {  // "17/11/26"
   return b;
 }
 
-inline String stamp(const String &at) {  // Created: "2026-11-20 09:05" -> "20/11/26 9:05 AM"
+inline String stamp(const String &at) {  // Created: "2026-11-20 09:05" -> "20/11/26 9:05 AM" / "20/11/26 09:05"
   const String hm = short_hm(at);
   return dmy(ymd_num(at)) + (hm.length() ? " " + hm : String(""));
 }
@@ -633,7 +636,7 @@ inline void draw_task_editor() {
   else ui_icon(ICON_CHEV, ed_right() - 26, y + 11);
   if (g_ed.dlOpen) {
     ed_row(date_y(), TR("Date", "Ngày"), g_ed.dl.dateOn ? dmy(g_ed.dl.sel) : TR("Off", "Tắt"), true);
-    ed_row(time_y(), TR("Time", "Giờ"), g_ed.dl.timeOn ? hm12(g_ed.dl.mins) : TR("Off", "Tắt"), true);
+    ed_row(time_y(), TR("Time", "Giờ"), g_ed.dl.timeOn ? hm_text(g_ed.dl.mins) : TR("Off", "Tắt"), true);
   }
   if (g_ed.created.length()) ed_row(created_y(), TR("Created", "Ngày tạo"), stamp(g_ed.created), false);
   draw_focus_block();
@@ -696,21 +699,22 @@ inline bool date_day_at(int x, int y) {  // tap on a day cell -> select it
 inline TimeEntry g_te;
 constexpr int TF_Y = 224, TF_W = 140, TF_H = 100;
 inline const int TF_X[2] = {65, 276};
-constexpr int AP_Y = 356, AP_W = 194, AP_H = 67;  // AM | PM under the fields (Figma 02h)
+constexpr int AP_Y = 356, AP_W = 194, AP_H = 67;  // AM | PM under the fields (Figma 02h), 12-hour only
 inline const int AP_X[2] = {40, 246};
 
 inline void time_begin() {
   g_te = TimeEntry();
   const int h = g_ed.dl.mins / 60;
   char b[3];
-  snprintf(b, sizeof b, "%02d", (h + 11) % 12 + 1);
+  snprintf(b, sizeof b, "%02d", g_h24 ? h : (h + 11) % 12 + 1);
   g_te.f[0] = b;
   g_te.f[1] = hhmm(g_ed.dl.mins).substring(3);
   g_te.pm = h >= 12;
 }
 
 inline void time_commit() {  // 12 AM = 0:xx; "" counts as 0, i.e. 12
-  g_ed.dl.mins = (g_te.f[0].toInt() % 12 + (g_te.pm ? 12 : 0)) * 60 + g_te.f[1].toInt();
+  const int h = g_te.f[0].toInt();
+  g_ed.dl.mins = (g_h24 ? h : h % 12 + (g_te.pm ? 12 : 0)) * 60 + g_te.f[1].toInt();
 }
 
 inline void time_fields() {
@@ -722,6 +726,7 @@ inline void time_fields() {
     ui_text(F_X64, g_te.f[i], TF_X[i] + TF_W / 2, TF_Y + 8, 84, AL_CENTER, on ? PAPER : INK, on ? INK : PAPER);
   }
   ui_text(F_X64, ":", W / 2, TF_Y + 8, 84, AL_CENTER);
+  if (g_h24) return;
   display.fillRect(40, AP_Y, 400, AP_H, PAPER);
   for (int i = 0; i < 2; i++) ui_button(AP_X[i], AP_Y, AP_W, AP_H, g_te.pm == bool(i), nullptr, i ? "PM" : "AM");
 }

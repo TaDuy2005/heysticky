@@ -49,7 +49,7 @@ inline String ota_checked_text() {
   char d[8];
   strftime(d, sizeof d, "%d/%m", &t);
   const bool today = t.tm_yday == n.tm_yday && t.tm_year == n.tm_year;
-  return String(TR("Last checked ", "Kiểm tra lần cuối ")) + (today ? TR("today", "hôm nay") : d) + " " + hm12(t.tm_hour * 60 + t.tm_min);
+  return String(TR("Last checked ", "Kiểm tra lần cuối ")) + (today ? TR("today", "hôm nay") : d) + " " + hm_text(t.tm_hour * 60 + t.tm_min);
 }
 
 // Downloads and installs g_otaUrl; restarts on success. shown() redraws the screen at each 10% step.

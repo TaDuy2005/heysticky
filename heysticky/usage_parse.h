@@ -69,14 +69,14 @@ inline const char *us_left(long secs, bool vi, char *buf, size_t n) {
   return buf;
 }
 
-// The reset as a clock time: "at 4:10 PM" within the next 24 h, else "Sat 7:00 AM" (VI "lúc 4:10 PM", "T7 7:00 AM").
-inline const char *us_when(const tm &reset, long secsLeft, bool vi, char *buf, size_t n) {
+// The reset as a clock time: "at 4:10 PM" within the next 24 h, else "Sat 7:00 AM" (VI "lúc 4:10 PM", "T7 7:00 AM"); h24: "at 16:10", "Sat 07:00".
+inline const char *us_when(const tm &reset, long secsLeft, bool vi, char *buf, size_t n, bool h24 = false) {
   static const char *EN[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
   static const char *VI[] = {"CN", "T2", "T3", "T4", "T5", "T6", "T7"};
-  const int h = reset.tm_hour % 12 ? reset.tm_hour % 12 : 12;
-  const char *ap = reset.tm_hour < 12 ? "AM" : "PM";
-  if (secsLeft < 24 * 3600) snprintf(buf, n, vi ? "lúc %d:%02d %s" : "at %d:%02d %s", h, reset.tm_min, ap);
-  else snprintf(buf, n, "%s %d:%02d %s", (vi ? VI : EN)[reset.tm_wday], h, reset.tm_min, ap);
+  char hm[24];
+  if (h24) snprintf(hm, sizeof hm, "%02d:%02d", reset.tm_hour, reset.tm_min);
+  else snprintf(hm, sizeof hm, "%d:%02d %s", reset.tm_hour % 12 ? reset.tm_hour % 12 : 12, reset.tm_min, reset.tm_hour < 12 ? "AM" : "PM");
+  snprintf(buf, n, "%s %s", secsLeft < 24 * 3600 ? (vi ? "lúc" : "at") : (vi ? VI : EN)[reset.tm_wday], hm);
   return buf;
 }
 

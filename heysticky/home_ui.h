@@ -61,7 +61,7 @@ inline String now_clock(String *date = nullptr) {
   tm t;
   if (!local_now(t)) { if (date) *date = ""; return "--:--"; }
   if (date) *date = fmt_date(t);
-  return hm12(t.tm_hour * 60 + t.tm_min);
+  return hm_text(t.tm_hour * 60 + t.tm_min);
 }
 
 inline const Icon &wx_icon(WxIcon i) {
@@ -686,8 +686,7 @@ inline void home_tick() {
       bool(digitalRead(PIN_USB_PRESENT)) == g_shown.plugged && ui_online() == g_shown.wifi)
     return;
 
-  const int sp = clock.indexOf(' ');
-  const bool hourly = g_asleep && clock != g_shown.clock && sp > 0 && clock.substring(sp - 3, sp) == ":00";
+  const bool hourly = g_asleep && clock != g_shown.clock && clock.indexOf(":00") > 0;
   const int every = g_asleep ? INT_MAX : FULL_EVERY;
   auto part = [&](int x, int y, int w, int h) { if (!hourly) ui_partial(x, y, w, h, every); };
 
@@ -728,7 +727,7 @@ inline void home_tick() {
     else if (g_homeLayout == HL_FLAP) { home3_weather(); part(44, 374, 392, 122); }
   }
   String temp, hum;
-  if (g_asleep && !(sp > 0 && clock[sp - 1] == '0')) temp = g_shown.indoor, hum = g_shown.humidity;
+  if (g_asleep && clock[clock.indexOf(':') + 2] != '0') temp = g_shown.indoor, hum = g_shown.humidity;
   else read_indoor(temp, hum);
   if (temp != g_shown.indoor || hum != g_shown.humidity) {
     g_shown.indoor = temp; g_shown.humidity = hum;
@@ -767,10 +766,11 @@ inline void draw_layout_preview(HomeLayout l, int x, int y, int w, int h) {
   display.fillRect(x + 14, y + 12, 46, 4, INK);
   display.fillRect(x + w - 40, y + 12, 26, 4, INK);
   const int px = x + 18, pw = w - 36;
+  const char *hm = g_h24 ? "09:41" : "9:41";
   if (l == HL_ORIGINAL) {
     display.fillRect(x + w / 2 - 42, y + 34, 84, 5, INK);
     display.fillRect(x + w / 2 - 54, y + 48, 108, 4, INK);
-    ui_text(F_X40, "9:41", x + w / 2, y + 66, 52, AL_CENTER);
+    ui_text(F_X40, hm, x + w / 2, y + 66, 52, AL_CENTER);
     ui_card(px, y + 142, pw, 72, 10, 2);
     display.fillCircle(px + 26, y + 178, 12, INK);
     display.fillRect(px + 50, y + 162, 76, 6, INK);
@@ -783,8 +783,8 @@ inline void draw_layout_preview(HomeLayout l, int x, int y, int w, int h) {
   } else if (l == HL_ALMANAC) {
     display.fillRect(px, y + 32, 92, 5, INK);
     display.fillRect(px + pw - 52, y + 32, 52, 4, INK);
-    const int cw = ui_text(F_X40, "9:41", px, y + 52, 52);
-    ui_pill(px + cw + 6, y + 72, 34, 22, 4, F_B20, "AM");
+    const int cw = ui_text(F_X40, hm, px, y + 52, 52);
+    if (!g_h24) ui_pill(px + cw + 6, y + 72, 34, 22, 4, F_B20, "AM");
     draw_celestial_arc(px, y + 114, pw, 9.68f, true);
     display.fillRect(px, y + 158, pw, 3, INK);
     display.fillCircle(px + 18, y + 188, 11, INK);
@@ -807,7 +807,7 @@ inline void draw_layout_preview(HomeLayout l, int x, int y, int w, int h) {
     ui_thick(fx, fy + 17, fx + 17, fy, 2.0f);
   } else if (l == HL_STICKY) {
     display.fillRect(px, y + 32, 62, 4, INK);
-    ui_text(F_X40, "9:41", px, y + 42, 48);
+    ui_text(F_X40, hm, px, y + 42, 48);
     ui_text(F_X28, "29°", px + pw, y + 48, 34, AL_RIGHT);
     display.fillRect(px, y + 102, pw, 2, INK);
     display.fillRect(px, y + 126, pw, 2, INK);

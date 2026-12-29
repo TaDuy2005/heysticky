@@ -24,6 +24,7 @@ void setup() {
   g_sound = cfg_get("sound") == "1";  // Settings › Sound, off by default
   g_vol = cfg_get("vol", "2").toInt();  // Settings › Sound › Volume, High by default
   g_vi = cfg_get("lang") == "vi";     // Settings › Language & Font › System Language
+  g_h24 = cfg_get("h24") == "1";      // Settings › Configuration › Time format, 12-hour by default
   g_sleepMin = cfg_get("sleep_min", "2").toInt();  // Settings › Configuration › Auto-sleep, 0 = Never
   focus_cfg_load();  // 04p Focus settings
   home_cfg_load();   // Homepage layout & Paper Sticky art
