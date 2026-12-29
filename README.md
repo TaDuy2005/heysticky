@@ -94,7 +94,7 @@ its timeline on the right, Week shows seven day cards, All two columns.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/todo-deadline.png" alt="Task screen: Cancel and trash icon on top, deadline, Created, a Focus block with Start pomodoro, Wallpaper and Done" width="200"></td>
-<td><b>Task details.</b> Deadline with date and 12-hour time, Created stamp, and Focus: start a Pomodoro, Timer or
+<td><b>Task details.</b> Deadline with date and time, Created stamp, and Focus: start a Pomodoro, Timer or
 Countdown from the task. <b>Wallpaper</b> puts it on the Poster; the trash icon deletes it.</td>
 </tr>
 <tr>
@@ -143,10 +143,11 @@ turns itself off when the battery is empty.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/settings.png" alt="Settings" width="200"></td>
-<td><b>Settings.</b> Configuration (city, timezone, °C / °F, Auto-sleep), Apps (turn off the ones you don't use: Reader,
-AI Usage, Bambu Lab, Poster; their data stays, and updates keep your choice), Lock rotate, Sound, Language &amp; Font,
-Integration (your paired Macs, Add a Mac, Wi-Fi Mode), Web setup, Software Update, Report a bug, About (SD card shows
-whether To-do and Notes are kept on the Sticky or the card, with <b>Move to SD card</b>).</td>
+<td><b>Settings.</b> Configuration (city, timezone, °C / °F, <b>Time format</b>: 12-hour or 24-hour on every screen and the
+phone page, Auto-sleep), Apps (turn off the ones you don't use: Reader, AI Usage, Bambu Lab, Poster; their data stays,
+and updates keep your choice), Lock rotate, Sound, Language &amp; Font, Integration (your paired Macs, Add a Mac, Wi-Fi
+Mode), Web setup, Software Update, Report a bug, About (SD card shows whether To-do and Notes are kept on the Sticky or
+the card, with <b>Move to SD card</b>).</td>
 </tr>
 <tr>
 <td><img src="assets/screens/home-vi.png" alt="Home in Vietnamese" width="200"></td>

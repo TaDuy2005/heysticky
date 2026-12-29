@@ -370,7 +370,7 @@ inline void draw_workday(const std::vector<Task> &ts) {
   const int lw = L ? 340 : 400, lr = 40 + lw, lc = 40 + lw / 2;  // left part: width, right edge, centre
   const int span = w.since < 0 ? 0 : max(1, w.end - w.since);
   ui_text(F_B25, TR("Workday", "Ngày làm"), 40, 52, 33);
-  if (w.since >= 0) ui_text(F_R25, TR("since ", "từ ") + hm12(w.since), lr, 52, 33, AL_RIGHT);
+  if (w.since >= 0) ui_text(F_R25, TR("since ", "từ ") + hm_text(w.since), lr, 52, 33, AL_RIGHT);
   const int h = w.since < 0 ? 0 : span;
   ui_text(F_X120, String(h / 60) + ":" + (h % 60 < 10 ? "0" : "") + String(h % 60), lc, 96, 126, AL_CENTER);
   ui_text(F_R20, TR("hours and minutes", "giờ và phút"), lc, L ? 222 : 224, 26, AL_CENTER);

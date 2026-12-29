@@ -84,7 +84,7 @@ inline void celestial_point(float cycleH, float xStart, float xEnd, float yHor, 
   else y = yHor + sinf(((cycleH - 12.0f) / 12.0f) * float(M_PI)) * ampNight;
 }
 
-// Split "9:41 AM" -> hPad="09", mPad="41", ap="AM"; "--:--" -> "--", "--", "".
+// Split "9:41 AM" -> hPad="09", mPad="41", ap="AM"; 24-hour "09:41" -> ap=""; "--:--" -> "--", "--", "".
 inline void home_split_clock(const String &clock, String &hm, String &hPad, String &mPad, String &ap) {
   const int sp = clock.indexOf(' ');
   hm = sp < 0 ? clock : clock.substring(0, sp);

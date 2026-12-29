@@ -100,7 +100,7 @@ inline void us_window(const UsWindow &w, int x, int y) {
     const time_t r = w.reset;
     localtime_r(&r, &t);
     cd = us_left(w.reset - now, g_vi, left, sizeof left);
-    at = us_when(t, w.reset - now, g_vi, when, sizeof when);
+    at = us_when(t, w.reset - now, g_vi, when, sizeof when, g_h24);
   }
   ui_text(F_X30, cd, ix, iy + 79, 40);
   ui_text(F_R20, at, ix, iy + 121, 26);

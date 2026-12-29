@@ -125,7 +125,8 @@ inline void draw_config() {
   info_row(SROW_TOP + SROW_H, SROW_H, F_B28, TR("Timezone", "Múi giờ"), utc_text(g_utc_off), false);
   info_row(SROW_TOP + 2 * SROW_H, SROW_H, F_B28, TR("Refresh interval", "Làm mới"), TR("30 min", "30 phút"), false);
   info_row(SROW_TOP + 3 * SROW_H, SROW_H, F_B28, TR("Temperature", "Nhiệt độ"), units() == "F" ? "°F" : "°C", true);
-  info_row(SROW_TOP + 4 * SROW_H, SROW_H, F_B28, TR("Auto-sleep", "Tự ngủ"), sleep_text(g_sleepMin), true);
+  info_row(SROW_TOP + 4 * SROW_H, SROW_H, F_B28, TR("Time format", "Định dạng giờ"), g_h24 ? TR("24-hour", "24 giờ") : TR("12-hour", "12 giờ"), true);
+  info_row(SROW_TOP + 5 * SROW_H, SROW_H, F_B28, TR("Auto-sleep", "Tự ngủ"), sleep_text(g_sleepMin), true);
 }
 
 // ---------- 04g Temperature ----------
@@ -134,7 +135,7 @@ inline void checkbox(int x, int y, bool on) {  // Figma checkbox 36x36, 3 px, ra
   else ui_card(x, y, 36, 36, 4, 3);
 }
 
-// 04b / 04c / 04g: one checkbox row per choice.
+// 04b / 04c / 04g / 04o: one checkbox row per choice.
 inline void draw_choices(const String &title, const std::vector<String> &rows, int sel) {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
@@ -149,6 +150,11 @@ inline void draw_choices(const String &title, const std::vector<String> &rows, i
 
 inline void draw_temp() {
   draw_choices(TR("Temperature", "Nhiệt độ"), {TR("Celsius (°C)", "Độ C (°C)"), TR("Fahrenheit (°F)", "Độ F (°F)")}, units() == "F");
+}
+
+// ---------- 04o Time format (flash key h24) ----------
+inline void draw_timefmt() {
+  draw_choices(TR("Time format", "Định dạng giờ"), {TR("12-hour", "12 giờ"), TR("24-hour", "24 giờ")}, g_h24);
 }
 
 // ---------- 04m Sound (flash keys sound, vol): toggle in the top bar like Web setup; Off shows nothing below ----------

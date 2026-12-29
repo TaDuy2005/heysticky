@@ -23,7 +23,7 @@ enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_HOMEPAGE, SCR_HOMEART
                        SCR_BAMBU, SCR_BBWARN, SCR_BBLIST, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_POSTER, SCR_WALLS, SCR_WALL,  // 11, 11b, 11c
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSAPPS, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
-                       SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_TNMOVE, SCR_TNFAIL, SCR_UPDATE,
+                       SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_TIMEFMT, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_TNMOVE, SCR_TNFAIL, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND, SCR_SETAPPS,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW, SCR_INTEG, SCR_INTINFO, SCR_INTRM };  // Settings last
 inline Screen g_screen = SCR_HOME;
@@ -233,6 +233,7 @@ inline void draw_screen() {
     case SCR_SETTINGS: draw_settings(); break;
     case SCR_CONFIG: draw_config(); break;
     case SCR_TEMP: draw_temp(); break;
+    case SCR_TIMEFMT: draw_timefmt(); break;
     case SCR_ABOUT: draw_about(); break;
     case SCR_SDCARD: draw_sdcard(); break;
     case SCR_FILES: draw_files(); break;
@@ -491,7 +492,7 @@ inline bool live_changed() {
 inline bool settings_screen(Screen s) { return s >= SCR_SETTINGS || s == SCR_WEBSETUP; }
 inline Screen settings_parent() {  // DOWN / swipe right goes up one level
   switch (g_screen) {
-    case SCR_TEMP: case SCR_SLEEP: return SCR_CONFIG;
+    case SCR_TEMP: case SCR_TIMEFMT: case SCR_SLEEP: return SCR_CONFIG;
     case SCR_SDCARD: return SCR_ABOUT;
     case SCR_FILES: case SCR_TNMOVE: case SCR_TNFAIL: return SCR_SDCARD;
     case SCR_SYSLANG: case SCR_USERFONT: return SCR_LANGFONT;
@@ -517,6 +518,15 @@ inline void temp_tap(int y) {
   const String u = r ? "F" : "C";
   if (u != units()) { cfg_set("units", u); g_wx_next = 0; }  // weather again, in the new units
   hw_beep();
+  g_redraw = true;
+}
+
+inline void timefmt_tap(int y) {
+  const int r = srow_at(y, SROW_H, 2);
+  if (r < 0) return;
+  hw_beep();
+  g_h24 = r == 1;
+  cfg_set("h24", g_h24 ? "1" : "0");
   g_redraw = true;
 }
 
@@ -898,7 +908,7 @@ inline void time_tap(int x, int y) {
   if (!g_ed.dl.timeOn) { if (in(x, y, 40, 711, 400, 73)) { hw_beep(); show(SCR_TASK); } return; }
   for (int i = 0; i < 2; i++)
     if (in(x, y, TF_X[i], TF_Y, TF_W, TF_H)) { g_te.active = i; g_te.fresh = true; g_timeDirty = true; }
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < 2 && !g_h24; i++)
     if (in(x, y, AP_X[i], AP_Y, AP_W, AP_H) && g_te.pm != bool(i)) { hw_beep(); g_te.pm = i; g_timeDirty = true; }
 }
 
@@ -1234,11 +1244,12 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_GSDONE: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); net_web(false); show(SCR_HOME); } return;  // setup is over
     case SCR_SETTINGS: settings_tap(x0, y0); return;
     case SCR_CONFIG: {  // City, Timezone, Refresh: set on the phone setup page
-      const int r = srow_at(y0, SROW_H, 5);
-      if (r == 3 || r == 4) { hw_beep(); show(r == 3 ? SCR_TEMP : SCR_SLEEP); }
+      const int r = srow_at(y0, SROW_H, 6);
+      if (r >= 3) { hw_beep(); show(r == 3 ? SCR_TEMP : r == 4 ? SCR_TIMEFMT : SCR_SLEEP); }
       return;
     }
     case SCR_TEMP: temp_tap(y0); return;
+    case SCR_TIMEFMT: timefmt_tap(y0); return;
     case SCR_ABOUT: if (srow_at(y0, IROW_H, 6) == ABOUT_SD_ROW && sd_inserted()) { hw_beep(); open_sdcard(); } return;
     case SCR_SDCARD:
       if (g_sdOk && srow_at(y0, IROW_H, 5) == SD_FILES_ROW) { g_dir = "/"; files_open(); }
