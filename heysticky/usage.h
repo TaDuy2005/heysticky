@@ -425,6 +425,7 @@ inline const char *us_state_word(UsState s) {
 }
 
 inline void api_usage() {
+  if (!web_ok()) return;
   JsonDocument d;
   d["paired"] = us_paired();
   const int s = us_sel();
@@ -452,6 +453,7 @@ inline void api_usage() {
 }
 
 inline void api_usage_unpair() {  // a Mac's bin on 06x1 (i): tell its helper, then forget it here either way
+  if (!web_ok()) return;
   const int i = g_web.hasArg("i") ? g_web.arg("i").toInt() : us_sel();
   if (i < 0 || i >= US_MACS || !us_used(g_usMacs[i])) return api_reply(400, "No such Mac");
   if (WiFi.status() == WL_CONNECTED) us_request(i, "POST", "/unpair", nullptr);
@@ -460,6 +462,7 @@ inline void api_usage_unpair() {  // a Mac's bin on 06x1 (i): tell its helper, t
 }
 
 inline void api_usage_wifi() {  // 06x1 "Wi-Fi Mode" (on) and the Mac it reads from (mac), saved as they change
+  if (!web_ok()) return;
   if (g_web.hasArg("mac")) {
     const int i = g_web.arg("mac").toInt();
     if (i < 0 || i >= US_MACS || !us_used(g_usMacs[i])) return api_reply(400, "No such Mac");
@@ -473,6 +476,7 @@ inline void api_usage_wifi() {  // 06x1 "Wi-Fi Mode" (on) and the Mac it reads f
 inline volatile bool g_usOpenReq = false;  // Add a Mac on 06x1: the main loop opens AI Usage, ready for a pairing offer
 
 inline void api_usage_open() {
+  if (!web_ok()) return;
   g_usOpenReq = true;
   api_reply(200, "OK");
 }
