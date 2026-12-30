@@ -103,6 +103,7 @@ inline void bb_answer(JsonDocument &a, BambuLogin r, int code, const std::string
 }
 
 inline void api_bb_login() {  // email, password
+  if (!web_ok()) return;
   JsonDocument a;
   if (WiFi.status() != WL_CONNECTED) { a["r"] = "wifi"; return send_json(a); }
   g_bbMail = g_web.arg("email");
@@ -122,6 +123,7 @@ inline void api_bb_login() {  // email, password
 }
 
 inline void api_bb_code() {  // code: the emailed code, or the 2-step verification code
+  if (!web_ok()) return;
   JsonDocument a;
   if (WiFi.status() != WL_CONNECTED) { a["r"] = "wifi"; return send_json(a); }
   const String code = g_web.arg("code");
@@ -155,6 +157,7 @@ inline void api_bb_code() {  // code: the emailed code, or the 2-step verificati
 
 // 06w2: the account's printers, from the cloud bind list.
 inline void api_bb_printers() {
+  if (!web_ok()) return;
   JsonDocument a;
   if (!bb_signed()) { a["r"] = "out"; return send_json(a); }
   String out;
@@ -177,6 +180,7 @@ inline void api_bb_printers() {
 }
 
 inline void api_bambu() {  // 06w / 06w3 state
+  if (!web_ok()) return;
   JsonDocument a;
   a["signed"] = bb_signed() && !g_bbAuthFail;
   a["mail"] = cfg_get("bb_mail");
@@ -186,6 +190,7 @@ inline void api_bambu() {  // 06w / 06w3 state
 }
 
 inline void api_bb_printer() {  // sn, name
+  if (!web_ok()) return;
   const String sn = g_web.arg("sn"), name = g_web.arg("name");
   if (!bb_signed() || !text_ok(sn, 40) || !text_ok(name, 60)) return api_reply(400, "Bad printer");
   cfg_set("bb_sn", sn);
@@ -196,6 +201,7 @@ inline void api_bb_printer() {  // sn, name
 }
 
 inline void api_bb_out() {  // sign out
+  if (!web_ok()) return;
   for (const char *k : {"bb_tok", "bb_user", "bb_mail", "bb_sn", "bb_name"}) cfg_del(k);
   g_bbRun = false;
   api_reply(200, "OK");
