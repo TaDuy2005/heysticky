@@ -3,11 +3,11 @@ description: An idea for something new, or a change to something that exists.
 labels: [enhancement]
 body:
   - type: checkboxes
-    id: roadmap
+    id: searched
     attributes:
       label: Before you start
       options:
-        - label: I checked [ROADMAP.md](https://github.com/TaDuy2005/heysticky/blob/main/ROADMAP.md) and the open issues, and this isn't there yet.
+        - label: I searched the [issues](https://github.com/TaDuy2005/heysticky/issues), and this isn't there yet.
           required: true
   - type: textarea
     id: problem

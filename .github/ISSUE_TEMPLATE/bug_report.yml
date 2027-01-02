@@ -13,7 +13,7 @@ body:
     attributes:
       label: HeySticky version
       description: On the Sticky, **Settings → About**.
-      placeholder: "1.5.1"
+      placeholder: "1.9.2"
     validations:
       required: true
   - type: textarea

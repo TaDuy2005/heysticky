@@ -1,4 +1,4 @@
-// AI Usage (ROADMAP "AI Usage", Figma 10*, 06x): Claude Code and Codex plan limits read by HeySticky Helper on a Mac.
+// AI Usage (Figma 10*, 06x): Claude Code and Codex plan limits read by HeySticky Helper on a Mac.
 // Pairing runs once over the USB cable (helper/heysticky_helper.py pair): the helper sends a 256-bit key, the SHA-256
 // of its TLS certificate and the Mac's name; the Sticky keeps them only after a tap on Pair (10e).
 // Links, picked in Web setup (06x / 06x1 "Wi-Fi Mode", flash us_wifi):
