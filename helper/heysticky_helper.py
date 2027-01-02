@@ -12,7 +12,7 @@ Keys are kept per Sticky, by its chip ID. A Sticky that doesn't know this Mac ge
 AI Usage is open on it, so `pair` is only needed by hand without the service. With Wi-Fi Mode on (the phone page),
 the Sticky reads over Wi-Fi when it isn't plugged into a paired Mac.
 
-Security (ROADMAP "AI Usage"): the key and this helper's certificate fingerprint go to the Sticky over the cable only.
+Security: the key and this helper's certificate fingerprint go to the Sticky over the cable only.
 On Wi-Fi the Sticky connects over TLS, accepts only that certificate, and sends the key; anything without the key
 gets nothing. Nothing is announced on the network. Only percentages, reset times and plan names leave the Mac:
 never a sign-in token. Standard library only (macOS ships Python 3.9).

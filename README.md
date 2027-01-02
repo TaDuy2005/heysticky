@@ -38,7 +38,8 @@ Việt**, including sentences that mix both.
 
 ## Getting started
 
-You need a reTerminal Sticky and a microSD card (FAT32).
+You need a reTerminal Sticky. To-do and Notes are kept on the Sticky itself; a microSD card (FAT32) is needed only for
+Reader books and for adding fonts.
 
 ### 1. Install the firmware
 
@@ -151,8 +152,9 @@ the card, with <b>Move to SD card</b>).</td>
 </tr>
 <tr>
 <td><img src="assets/screens/home-vi.png" alt="Home in Vietnamese" width="200"></td>
-<td><b>English and Tiếng Việt.</b> Every screen and the phone page in both. Home shows the clock, weather from
-Open-Meteo, indoor temperature and humidity, and today's to-dos.</td>
+<td><b>Home, in English and Tiếng Việt.</b> The clock, weather from Open-Meteo, indoor temperature and humidity, and
+today's to-dos. Pick one of 4 layouts under <b>Apps › Homepage</b>: Original, Desk Almanac, Paper Sticky, or Split-Flap
+&amp; Stamp. Every screen and the phone page come in both languages.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/update.png" alt="Software Update" width="200"></td>
@@ -309,7 +311,9 @@ python3 ~/.heysticky/heysticky_helper.py check   # what it reads right now
 
 ## microSD layout
 
-Plain text, readable on any computer:
+To-do, Notes and the AI note instructions are on the card only after **Settings › About › SD card › Move to SD card**,
+or if they were there before an update. Reader books and added fonts are always on the card. To-dos and notes are
+plain text, readable on any computer:
 
 ```
 microSD
@@ -359,7 +363,7 @@ tools/build.sh -u -p /dev/cu.usbmodemXXXX   # compile and upload
 Host tests for the data formats:
 
 ```bash
-for t in notes todo settings wifi reader apps; do c++ -std=c++17 -I heysticky tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
+for t in notes todo settings wifi reader apps home poster; do c++ -std=c++17 -I heysticky tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
 The AI, report, Bambu and usage tests also need ArduinoJson (installed by the build profile):
@@ -385,22 +389,6 @@ Fonts and icons are generated with macOS's Python, which has Pillow: `/usr/bin/p
 3. Create GitHub Release `vX.Y.Z` with the files from `release/vX.Y.Z/` (not `heysticky.elf`). The Sticky downloads
    the asset named `heysticky-app.bin`; the AI Usage install command downloads `install-helper.sh` and
    `heysticky_helper.py`.
-
-## Roadmap
-
-The full list with details is in [ROADMAP.md](ROADMAP.md).
-
-- [Poster](ROADMAP.md#poster)
-- [Reader](ROADMAP.md#reader)
-- [AI update](ROADMAP.md#ai-update)
-- [Home widgets](ROADMAP.md#home-widgets)
-- [Bambu Lab Monitor](ROADMAP.md#bambu-lab-monitor)
-- [AI Usage](ROADMAP.md#ai-usage)
-- [Home Assistant](ROADMAP.md#home-assistant)
-- [Notion and calendar sync](ROADMAP.md#notion-and-calendar-sync)
-- [Remote access](ROADMAP.md#remote-access)
-- [iPhone app over Bluetooth](ROADMAP.md#iphone-app-over-bluetooth)
-- [Considering features](ROADMAP.md#considering-features)
 
 ## Credits
 

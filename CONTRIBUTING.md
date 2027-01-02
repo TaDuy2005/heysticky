@@ -23,9 +23,9 @@ Please search the open issues first, in case it's already reported.
 
 ## Suggesting a feature
 
-Check [ROADMAP.md](ROADMAP.md) first: it may already be planned. If not, open an issue that describes the problem
-you want solved, not only the feature. HeySticky's screen is a dashboard: input comes from voice and the phone, not
-typing on the Sticky.
+Search the [issues](https://github.com/TaDuy2005/heysticky/issues) first: someone may have asked already. If not, open
+one that describes the problem you want solved, not only the feature. HeySticky's screen is a dashboard: input comes
+from voice and the phone, not typing on the Sticky.
 
 ## Pull requests
 

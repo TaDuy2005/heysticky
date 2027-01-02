@@ -1,4 +1,4 @@
-// Bambu Lab Monitor (ROADMAP "Bambu Lab Monitor", Figma 09*, 06w*): Bambu cloud sign-in from the phone page,
+// Bambu Lab Monitor (Figma 09*, 06w*): Bambu cloud sign-in from the phone page,
 // the chosen printer's live status over Bambu cloud MQTT, and the print's plate picture.
 // Global Bambu accounts only (api.bambulab.com, us.mqtt.bambulab.com). Endpoints and fields follow ha-bambulab.
 // The password is used once to sign in and never stored; flash keeps the token (bb_tok), the MQTT user (bb_user),
